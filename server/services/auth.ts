@@ -5,7 +5,7 @@ import { hashPassword, matchesPassword } from "../utils/password";
 import { createOtpService, invalidCode } from "./otp";
 import { AuthError } from "./authError";
 import type { CodeSender } from "./email";
-import { log } from "node:console";
+import { googleLogin } from "./google";
 
 export type AuthService = ReturnType<typeof createAuthService>;
 
@@ -21,6 +21,9 @@ export function createAuthService(
 ) {
   const otp = createOtpService(challenges, sendCode, now);
   return {
+    async loginWithGoogle(credential: string, code?: string) {
+      return googleLogin(users, otp, credential, code);
+    },
     async signup(emailInput: string, password: string) {
       const email = normalizeEmail(emailInput);
       const user: UserRecord = {
@@ -61,16 +64,20 @@ export function createAuthService(
       });
       if (!user) throw invalidCode();
       await otp.verify(user._id, code);
-      await users.updateOne(
+      const result = await users.updateOne(
         { _id: user._id, emailVerified: false },
         { $set: { emailVerified: true, verifiedAt: now() } },
       );
+      if (!result.matchedCount) throw invalidCode();
       return { userId: user._id, email: user.email };
     },
 
     async login(emailInput: string, password: string) {
       const user = await users.findOne({ email: normalizeEmail(emailInput) });
-      if (!user || !(await matchesPassword(password, user.passwordHash))) {
+      if (
+        !user?.passwordHash ||
+        !(await matchesPassword(password, user.passwordHash))
+      ) {
         throw new AuthError(
           "INVALID_CREDENTIALS",
           "Email or password is incorrect",

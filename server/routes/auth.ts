@@ -5,7 +5,6 @@ import { createAuthenticate } from "../middlewares/authenticate";
 import type { AuthService } from "../services/auth";
 
 export function authRoutes(auth: AuthService, secret: string) {
-  
   const controller = createAuthController(auth, secret);
   const router = Router();
   const authenticate = createAuthenticate(secret, auth);
@@ -22,6 +21,7 @@ export function authRoutes(auth: AuthService, secret: string) {
   router.post("/signup", authLimiter, controller.signup);
   router.post("/verify", authLimiter, controller.verify);
   router.post("/resend", authLimiter, controller.resend);
+  router.post("/google", authLimiter, controller.google);
   router.post("/login", authLimiter, controller.login);
   router.post("/logout", controller.logout);
   router.get("/me", authenticate, controller.profile);

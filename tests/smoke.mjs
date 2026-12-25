@@ -1,6 +1,7 @@
 // Run after npm run build. Only uses an isolated, disposable database.
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import { MongoClient } from "mongodb";
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { io } from "socket.io-client";
@@ -12,7 +13,12 @@ const client = new MongoClient(uri);
 const port = "36471";
 const url = "http://127.0.0.1:" + port;
 const app = spawn(process.execPath, ["build/server/main.js", "--production"], {
-  env: { ...process.env, PORT: port, MONGODB_URI: uri },
+  env: {
+    ...process.env,
+    PORT: port,
+    MONGODB_URI: uri,
+    AUTH_SECRET: randomBytes(32).toString("hex"),
+  },
   stdio: "inherit",
 });
 try {

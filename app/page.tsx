@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import Account from "./Account";
 import { io } from "socket.io-client";
 import { CodeXml } from "lucide-react";
 
@@ -41,19 +42,21 @@ export default function Home() {
       <header>
         <CodeXml size={32} /> CodaLive
       </header>
-      <h1>Interview room</h1>
-      <p>Service status</p>
-      <section aria-live="polite">
-        <div>
-          Live connection{" "}
-          <strong data-ok={online}>
-            {online ? "Connected" : "Connecting..."}
-          </strong>
-        </div>
-        <div>
-          Database <strong data-ok={ready}>{databaseStatus}</strong>
-        </div>
-      </section>
+      <Account />
+      <details>
+        <summary>Service status</summary>
+        <section aria-live="polite">
+          <div>
+            Live connection{" "}
+            <strong data-ok={online}>
+              {online ? "Connected" : "Connecting..."}
+            </strong>
+          </div>
+          <div>
+            Database <strong data-ok={ready}>{databaseStatus}</strong>
+          </div>
+        </section>
+      </details>
     </main>
   );
 }

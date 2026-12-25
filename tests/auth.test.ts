@@ -113,7 +113,7 @@ test("OTP verifies once, expires after ten minutes, and stops after five attempt
   assert.equal(created.email, "candidate@example.com");
   assert.equal(delivered.length, 1);
   assert.equal(
-    (await users.findOne({ email: created.email }))?.passwordHash.includes(
+    (await users.findOne({ email: created.email }))?.passwordHash?.includes(
       "a long safe password",
     ),
     false,

@@ -1,5 +1,4 @@
 import "dotenv/config";
-import { randomBytes } from "node:crypto";
 import express from "express";
 import { createServer } from "node:http";
 import next from "next";
@@ -11,12 +10,17 @@ import { createAuthService } from "./services/auth";
 import { createCodeSender } from "./services/email";
 import { authRoutes } from "./routes/auth";
 
-async function startTemporaryDatabase() {
-  const { MongoMemoryServer } = await import("mongodb-memory-server-core");
-  return MongoMemoryServer.create({ binary: { version: "8.3.16" } });
-}
-
 async function start() {
+  const { MONGODB_URI, AUTH_SECRET } = process.env;
+  if (!MONGODB_URI?.trim()) {
+    console.error("Set MONGODB_URI in .env before starting CodaLive.");
+    process.exit(1);
+  }
+  if (!AUTH_SECRET || AUTH_SECRET.trim().length < 32) {
+    console.error("Set AUTH_SECRET in .env to at least 32 characters.");
+    process.exit(1);
+  }
+
   const port = z.coerce
     .number()
     .int()
@@ -29,34 +33,10 @@ async function start() {
   const web = next({ dev, port });
   await web.prepare();
 
-  const useTemporaryDatabase = dev && process.argv.includes("--temporary-db");
-  const temporary = useTemporaryDatabase
-    ? await startTemporaryDatabase()
-    : undefined;
-  const uri = temporary?.getUri("codalive") ?? process.env.MONGODB_URI;
-  const db = database(uri);
-
-  const authSecret = process.env.AUTH_SECRET;
-  if (
-    process.env.NODE_ENV === "production" &&
-    (!authSecret || authSecret.length < 32)
-  ) {
-    throw new Error(
-      "AUTH_SECRET must contain at least 32 characters in production",
-    );
-  }
-  const sessionSecret = authSecret ?? randomBytes(32).toString("hex");
-
-  let authenticationRoutes;
-  if (uri) {
-    const collections = await db.connect();
-    const auth = createAuthService(
-      collections.users,
-      collections.challenges,
-      createCodeSender(),
-    );
-    authenticationRoutes = authRoutes(auth, sessionSecret);
-  }
+  const db = database(MONGODB_URI);
+  const { users, challenges } = await db.connect();
+  const auth = createAuthService(users, challenges, createCodeSender());
+  const authenticationRoutes = authRoutes(auth, AUTH_SECRET);
 
   const app = express();
   app.disable("x-powered-by");
@@ -71,7 +51,6 @@ async function start() {
   async function shutdown() {
     await io.close();
     await db.close();
-    await temporary?.stop();
     await web.close();
   }
   process.once("SIGINT", shutdown);

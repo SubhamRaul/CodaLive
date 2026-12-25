@@ -6,11 +6,8 @@ export function createCodeSender(): CodeSender {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } =
     process.env;
   if (!SMTP_HOST || !SMTP_PORT || !SMTP_FROM) {
-    return async (email, code) => {
-      if (process.env.NODE_ENV === "production") {
-        throw new Error("Email delivery is not configured");
-      }
-      console.info("Development verification code", { email, code });
+    return async () => {
+      throw new Error("Email delivery is not configured");
     };
   }
 

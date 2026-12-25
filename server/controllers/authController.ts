@@ -19,7 +19,7 @@ export function createAuthController(auth: AuthService, secret: string) {
     path: "/",
   };
 
-  // Email verification and password login both start a seven-day session.
+  // All sign-in methods share the same seven-day session.
   function startSession(
     res: Response,
     user: { userId: string; email: string },
@@ -62,6 +62,21 @@ export function createAuthController(auth: AuthService, secret: string) {
     startSession(res, user);
   }
 
+  async function google(req: Request, res: Response) {
+    const input = z
+      .object({
+        credential: z.string().min(1).max(8192),
+        code: verificationSchema.shape.code.optional(),
+      })
+      .parse(req.body);
+    const result = await auth.loginWithGoogle(input.credential, input.code);
+    if (result.needsVerification) {
+      res.status(202).json({ data: result });
+      return;
+    }
+    startSession(res, result);
+  }
+  
   function logout(_req: Request, res: Response) {
     res.clearCookie("session", cookieOptions);
     res.json({ data: { signedOut: true } });
@@ -71,5 +86,5 @@ export function createAuthController(auth: AuthService, secret: string) {
     res.json({ data: { email: res.locals.user.email } });
   }
 
-  return { signup, verify, resend, login, logout, profile };
+  return { google, signup, verify, resend, login, logout, profile };
 }
