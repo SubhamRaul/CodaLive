@@ -11,7 +11,8 @@
     "start": "node build/server/main.js --production",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:local": "node --import tsx server/main.ts --temporary-db"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",

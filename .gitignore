@@ -1,2 +1,39 @@
-/node_modules
+# Dependencies and generated builds
+node_modules/
+.next/
+/build/
+/out/
+/dist/
+*.tsbuildinfo
+next-env.d.ts
+.turbo/
+.cache/
+
+# Local configuration and credentials
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+.vercel/
+
+# Test output and browser sessions
+/coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.auth/
+
+# Local planning, drafts and scratch files
+/PLAN.md
+/.local/
+/tmp/
+*.log
+
+# Editor and operating system files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
