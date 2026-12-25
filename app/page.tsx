@@ -8,25 +8,34 @@ export default function Home() {
   const [ready, setReady] = useState<boolean | null>(null);
   useEffect(() => {
     const socket = io();
-    socket.on("connect", () =>
+    socket.on("connect", () => {
       socket
         .timeout(5000)
-        .emit("probe", (err: Error | null, value: string) =>
-          setOnline(socket.connected && !err && value === "ok"),
-        ),
-    );
+        .emit("probe", (error: Error | null, reply: string) => {
+          setOnline(socket.connected && !error && reply === "ok");
+        });
+    });
     socket.on("disconnect", () => setOnline(false));
-    const check = () =>
-      fetch("/api/ready", { cache: "no-store" })
-        .then((r) => setReady(r.ok))
-        .catch(() => setReady(false));
-    void check();
-    const timer = setInterval(check, 15000);
+
+    async function checkDatabase() {
+      try {
+        const response = await fetch("/api/ready", { cache: "no-store" });
+        setReady(response.ok);
+      } catch {
+        setReady(false);
+      }
+    }
+
+    void checkDatabase();
+    const timer = setInterval(checkDatabase, 15000);
     return () => {
       clearInterval(timer);
       socket.disconnect();
     };
   }, []);
+  let databaseStatus = "Checking...";
+  if (ready !== null) databaseStatus = ready ? "Ready" : "Unavailable";
+
   return (
     <main>
       <header>
@@ -42,10 +51,7 @@ export default function Home() {
           </strong>
         </div>
         <div>
-          Database{" "}
-          <strong data-ok={ready}>
-            {ready === null ? "Checking..." : ready ? "Ready" : "Unavailable"}
-          </strong>
+          Database <strong data-ok={ready}>{databaseStatus}</strong>
         </div>
       </section>
     </main>
