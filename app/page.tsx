@@ -39,11 +39,11 @@ export default function Home() {
 
   return (
     <main>
-      <header>
+      <header className="brand">
         <CodeXml size={32} /> CodaLive
       </header>
       <Account />
-      <details>
+      <details className="service-status">
         <summary>Service status</summary>
         <section aria-live="polite">
           <div>

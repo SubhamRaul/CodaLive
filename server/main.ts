@@ -9,6 +9,9 @@ import { attachSockets } from "./sockets";
 import { createAuthService } from "./services/auth";
 import { createCodeSender } from "./services/email";
 import { authRoutes } from "./routes/auth";
+import { createSessionService } from "./services/sessions";
+import { sessionRoutes } from "./routes/sessions";
+import { createAuthenticate } from "./middlewares/authenticate";
 
 async function start() {
   const { MONGODB_URI, AUTH_SECRET } = process.env;
@@ -34,13 +37,17 @@ async function start() {
   await web.prepare();
 
   const db = database(MONGODB_URI);
-  const { users, challenges } = await db.connect();
+  const { users, challenges, sessions } = await db.connect();
   const auth = createAuthService(users, challenges, createCodeSender());
   const authenticationRoutes = authRoutes(auth, AUTH_SECRET);
 
+  const sessionService = createSessionService(sessions, AUTH_SECRET);
+  const authenticate = createAuthenticate(AUTH_SECRET, auth);
+  const interviewRoutes = sessionRoutes(sessionService, authenticate);
+
   const app = express();
   app.disable("x-powered-by");
-  app.use("/api", api(db.ping, authenticationRoutes));
+  app.use("/api", api(db.ping, authenticationRoutes, interviewRoutes));
   // Next.js handles page requests after Express handles the API.
   const handle = web.getRequestHandler();
   app.use((req, res) => handle(req, res));

@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { LogOut } from "lucide-react";
+import Dashboard from "./interviews/Dashboard";
 import GoogleButton from "./GoogleButton";
 
 type Mode = "login" | "signup" | "verify";
@@ -81,14 +83,22 @@ export default function Account() {
 
   if (signedIn)
     return (
-      <article>
-        <h1>Interview room</h1>
-        <p>Signed in as {signedIn}</p>
-        <button disabled={busy} onClick={() => submit("logout", {})}>
-          Sign out
-        </button>
-        <p role="alert">{message}</p>
-      </article>
+      <div className="workspace">
+        <div className="account-bar">
+          <span>{signedIn}</span>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => submit("logout", {})}
+          >
+            <LogOut size={16} /> Sign out
+          </button>
+        </div>
+        {message && <p role="alert">{message}</p>}
+        <Suspense fallback={<p>Loading interviews...</p>}>
+          <Dashboard />
+        </Suspense>
+      </div>
     );
 
   const titles = {

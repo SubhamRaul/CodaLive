@@ -1,3 +1,4 @@
+import type { NewSession, SessionStatus } from "../../shared/sessions";
 import { MongoClient } from "mongodb";
 
 export type UserRecord = {
@@ -19,6 +20,14 @@ export type OtpChallengeRecord = {
   consumedAt?: Date;
 };
 
+export type SessionRecord = NewSession & {
+  _id: string;
+  ownerId: string;
+  status: SessionStatus;
+  createdAt: Date;
+  inviteHash: string;
+};
+
 export function database(uri: string) {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
   return {
@@ -35,7 +44,18 @@ export function database(uri: string) {
       await challenges.createIndex({ userId: 1, expiresAt: -1 });
       // MongoDB cleans up expired codes in the background. Verification checks expiry immediately.
       await challenges.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-      return { users, challenges };
+
+      const sessions = db.collection<SessionRecord>("sessions");
+      // Newest first, with the ID breaking ties when creation times match.
+      await sessions.createIndex({ ownerId: 1, createdAt: -1, _id: -1 });
+      await sessions.createIndex({
+        ownerId: 1,
+        status: 1,
+        createdAt: -1,
+        _id: -1,
+      });
+      await sessions.createIndex({ inviteHash: 1 }, { unique: true });
+      return { users, challenges, sessions };
     },
     close: async () => client.close(),
   };
