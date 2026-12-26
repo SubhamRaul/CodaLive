@@ -156,6 +156,7 @@ function DeleteInterview({ session }: { session: SessionDetails }) {
 export default function InterviewDetails({ id }: { id: string }) {
   const { data, error, retry } = useSessionData<SessionDetails>(
     "/api/sessions/" + encodeURIComponent(id),
+    5000,
   );
   if (error)
     return (
@@ -179,6 +180,16 @@ export default function InterviewDetails({ id }: { id: string }) {
         )}
       </div>
       <h1>{data.title}</h1>
+      {data.status !== "ended" && (
+        <div className="lobby" aria-live="polite">
+          <h2>Candidate</h2>
+          <p>
+            {data.candidateName
+              ? data.candidateName + " joined the interview."
+              : "Waiting for the candidate to join."}
+          </p>
+        </div>
+      )}
       <InvitationActions session={data} />
       <h2>Problem statement</h2>
       <p className="problem">{data.problemStatement}</p>

@@ -1,4 +1,6 @@
 import type { Request, Response } from "express";
+import { randomBytes } from "node:crypto";
+import { parse } from "cookie";
 import { z } from "zod";
 import {
   editorLanguages,
@@ -6,6 +8,26 @@ import {
   type SessionDetails,
 } from "../../shared/sessions";
 import type { SessionService } from "../services/sessions";
+
+const inviteParams = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+const joinSchema = z.strictObject({ name: z.string().trim().min(1).max(80) });
+
+function readGrant(req: Request) {
+  const grant = parse(req.headers.cookie ?? "").candidateGrant;
+  if (grant && /^[A-Za-z0-9_-]{43}$/.test(grant)) return grant;
+}
+
+function setGrant(res: Response, token: string, grant: string) {
+  res.cookie("candidateGrant", grant, {
+    path: "/api/invites/" + token,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
 
 const newSessionSchema = z.strictObject({
   candidateEmail: z.string().trim().email().max(254).toLowerCase(),
@@ -48,27 +70,22 @@ export function createSessionController(sessions: SessionService) {
     // Ownership middleware loads the original recipient. The caller cannot replace it.
     const session: SessionDetails = res.locals.session;
     if (!session.candidateEmail || !session.invitePath) {
-      res
-        .status(409)
-        .json({
-          error: {
-            code: "INVITE_UNAVAILABLE",
-            message: "This interview has no active email invitation.",
-          },
-        });
+      res.status(409).json({
+        error: {
+          code: "INVITE_UNAVAILABLE",
+          message: "This interview has no active email invitation.",
+        },
+      });
       return;
     }
     const status = await sessions.emailInvite(res.locals.user.id, session);
     if (status === "failed") {
-      res
-        .status(502)
-        .json({
-          error: {
-            code: "EMAIL_FAILED",
-            message:
-              "Could not send the invitation. Try again or copy the link.",
-          },
-        });
+      res.status(502).json({
+        error: {
+          code: "EMAIL_FAILED",
+          message: "Could not send the invitation. Try again or copy the link.",
+        },
+      });
       return;
     }
     res.json({ data: { inviteEmailStatus: status } });
@@ -80,29 +97,63 @@ export function createSessionController(sessions: SessionService) {
       res.locals.session.id,
     );
     if (!deleted) {
-      res
-        .status(404)
-        .json({
-          error: { code: "SESSION_NOT_FOUND", message: "Interview not found" },
-        });
+      res.status(404).json({
+        error: { code: "SESSION_NOT_FOUND", message: "Interview not found" },
+      });
       return;
     }
     res.json({ data: { deleted: true } });
   }
 
   async function previewInvite(req: Request, res: Response) {
-    const { token } = z
-      .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
-      .parse(req.params);
-    const invitation = await sessions.previewInvite(token);
+    const { token } = inviteParams.parse(req.params);
+    const grant = readGrant(req);
+    const invitation = await sessions.previewInvite(token, grant);
     if (!invitation) {
       res.status(404).json({
         error: { code: "INVALID_INVITE", message: "Invitation not found" },
       });
       return;
     }
-    res.json({ data: invitation });
+    // Set the cookie before joining so a lost POST response can be recovered.
+    if (!grant && invitation.seat === "available") {
+      setGrant(res, token, randomBytes(32).toString("base64url"));
+    }
+    res.set("Cache-Control", "private, no-store").json({ data: invitation });
   }
 
-  return { create, list, show, previewInvite, resendInvite, remove };
+  async function join(req: Request, res: Response) {
+    const { token } = inviteParams.parse(req.params);
+    const { name } = joinSchema.parse(req.body);
+    const grant = readGrant(req) ?? randomBytes(32).toString("base64url");
+    const invitation = await sessions.join(token, name, grant);
+    if (!invitation) {
+      res.status(404).json({
+        error: { code: "INVALID_INVITE", message: "Invitation not found" },
+      });
+      return;
+    }
+    if (invitation.seat === "closed") {
+      res.status(410).json({
+        error: {
+          code: "SESSION_ENDED",
+          message: "This interview has ended.",
+        },
+      });
+      return;
+    }
+    if (invitation.seat !== "joined") {
+      res.status(409).json({
+        error: {
+          code: "SEAT_TAKEN",
+          message: "Another browser has already joined this interview.",
+        },
+      });
+      return;
+    }
+    setGrant(res, token, grant);
+    res.set("Cache-Control", "private, no-store").json({ data: invitation });
+  }
+
+  return { create, list, show, previewInvite, join, resendInvite, remove };
 }

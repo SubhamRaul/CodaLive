@@ -48,6 +48,7 @@ export function createSessionService(
       invitePath && appUrl ? new URL(invitePath, appUrl).href : null;
     return {
       ...summarize(session),
+      candidateName: session.candidate?.name ?? null,
       problemStatement: session.problemStatement,
       candidateEmail: session.candidateEmail ?? null,
       inviteEmailStatus: session.inviteEmailStatus ?? null,
@@ -138,11 +139,20 @@ export function createSessionService(
     return details(session);
   }
 
-  async function previewInvite(token: string): Promise<Invitation | null> {
-    const session = await sessions.findOne({ inviteHash: hashInvite(token) });
-    if (!session) return null;
-    // Candidates only need the public details before joining.
+  function candidateView(session: SessionRecord, grant?: string): Invitation {
+    let seat: Invitation["seat"] = "available";
+    if (session.status === "ended") {
+      seat = "closed";
+    } else if (session.candidate) {
+      const sameBrowser =
+        grant && hashInvite(grant) === session.candidate.grantHash;
+      seat = sameBrowser ? "joined" : "occupied";
+    }
+
+    // Only the browser that claimed the seat may see the candidate's name.
     return {
+      seat,
+      candidateName: seat === "joined" ? session.candidate!.name : null,
       title: session.title,
       language: session.language ?? null,
       durationMinutes: session.durationMinutes,
@@ -150,5 +160,35 @@ export function createSessionService(
     };
   }
 
-  return { create, list, findOwned, previewInvite, emailInvite, remove };
+  async function previewInvite(token: string, grant?: string) {
+    const session = await sessions.findOne({ inviteHash: hashInvite(token) });
+    return session ? candidateView(session, grant) : null;
+  }
+
+  async function join(token: string, name: string, grant: string) {
+    // MongoDB checks and claims the seat in one write, even for simultaneous joins.
+    const session = await sessions.findOneAndUpdate(
+      {
+        inviteHash: hashInvite(token),
+        status: { $in: ["not_started", "live"] },
+        candidate: { $exists: false },
+      },
+      {
+        $set: {
+          candidate: {
+            name,
+            grantHash: hashInvite(grant),
+            joinedAt: new Date(),
+          },
+        },
+      },
+      { returnDocument: "after" },
+    );
+    if (session) return candidateView(session, grant);
+
+    // A repeated request from the same browser resumes the original seat.
+    return previewInvite(token, grant);
+  }
+
+  return { create, list, findOwned, previewInvite, join, emailInvite, remove };
 }

@@ -26,6 +26,11 @@ export type OtpChallengeRecord = {
 
 // Interviews created before email invitations have no recipient.
 export type SessionRecord = Omit<NewSession, "candidateEmail"> & {
+  candidate?: {
+    name: string;
+    grantHash: string;
+    joinedAt: Date;
+  };
   candidateEmail?: string;
   inviteEmailStatus?: InviteEmailStatus;
   _id: string;

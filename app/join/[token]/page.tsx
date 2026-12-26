@@ -1,13 +1,71 @@
 "use client";
 import { useParams } from "next/navigation";
+import { useState, type FormEvent } from "react";
 import { CodeXml } from "lucide-react";
 import { languageLabels, type Invitation } from "../../../shared/sessions";
-import { useSessionData } from "../../interviews/api";
+import { joinInterview, useSessionData } from "../../interviews/api";
+
+function JoinForm({
+  token,
+  onJoined,
+}: {
+  token: string;
+  onJoined: () => void;
+}) {
+  const [joining, setJoining] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name")).trim();
+    if (!name) {
+      setError("Enter your name to join.");
+      return;
+    }
+    setJoining(true);
+    setError("");
+    try {
+      await joinInterview(token, name);
+      onJoined();
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Could not join. Try again.",
+      );
+      setJoining(false);
+    }
+  }
+  return (
+    <form onSubmit={submit}>
+      <label>
+        Your name
+        <input
+          name="name"
+          autoComplete="name"
+          maxLength={80}
+          required
+          disabled={joining}
+        />
+      </label>
+      <p>
+        Use this browser throughout your interview. Only one candidate can join.
+      </p>
+      {error && <p role="alert">{error}</p>}
+      <button disabled={joining}>
+        {joining ? "Joining..." : "Join interview"}
+      </button>
+    </form>
+  );
+}
 
 export default function InvitationPage() {
   const { token } = useParams<{ token: string }>();
+  return <CandidateLobby key={token} token={token} />;
+}
+
+function CandidateLobby({ token }: { token: string }) {
   const { data, error, retry } = useSessionData<Invitation>(
     "/api/invites/" + encodeURIComponent(token),
+    5000,
   );
   return (
     <main>
@@ -23,7 +81,7 @@ export default function InvitationPage() {
           </>
         )}
         {!data && !error && <p role="status">Checking invitation...</p>}
-        {data && (
+        {data && !error && (
           <>
             <p>Interview invitation</p>
             <h1>{data.title}</h1>
@@ -31,11 +89,29 @@ export default function InvitationPage() {
               <p>Programming language: {languageLabels[data.language]}</p>
             )}
             <p>Duration: {data.durationMinutes} minutes</p>
-            <p>
-              {data.status === "ended"
-                ? "This interview has ended."
-                : "Candidate entry is not available yet."}
-            </p>
+            {data.seat === "available" && (
+              <JoinForm token={token} onJoined={retry} />
+            )}
+            {data.seat === "occupied" && (
+              <p role="alert">
+                This seat is taken. If you already joined, reopen the link in
+                your original browser.
+              </p>
+            )}
+            {data.seat === "closed" && <p>This interview has ended.</p>}
+            {data.seat === "joined" && (
+              <div className="lobby" role="status">
+                <h2>Welcome, {data.candidateName}</h2>
+                {data.status === "live" ? (
+                  <p>The interview is live.</p>
+                ) : (
+                  <p>
+                    Waiting for the interviewer to start. Your time hasn’t
+                    started yet.
+                  </p>
+                )}
+              </div>
+            )}
           </>
         )}
       </article>

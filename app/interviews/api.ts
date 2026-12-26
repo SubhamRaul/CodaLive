@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import type { NewSession, SessionDetails } from "../../shared/sessions";
+import type {
+  Invitation,
+  NewSession,
+  SessionDetails,
+} from "../../shared/sessions";
 
 async function request<T>(url: string, options: RequestInit): Promise<T> {
   let response;
@@ -18,6 +22,17 @@ async function request<T>(url: string, options: RequestInit): Promise<T> {
     throw new Error(emailError || result.error.message);
   }
   return result.data;
+}
+
+export function joinInterview(token: string, name: string) {
+  return request<Invitation>(
+    "/api/invites/" + encodeURIComponent(token) + "/join",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    },
+  );
 }
 
 export function createInterview(input: NewSession) {
@@ -43,18 +58,22 @@ export function deleteInterview(id: string) {
 }
 
 // Cancel the previous request when the user changes filters or leaves this page.
-export function useSessionData<T>(url: string) {
+export function useSessionData<T>(url: string, refreshMs = 0) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
     setData(null);
     setError("");
     async function load() {
       try {
         const result = await request<T>(url, { signal: controller.signal });
-        if (!controller.signal.aborted) setData(result);
+        if (!controller.signal.aborted) {
+          setData(result);
+          if (refreshMs > 0) timer = setTimeout(load, refreshMs);
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
         setError(
@@ -65,7 +84,10 @@ export function useSessionData<T>(url: string) {
       }
     }
     void load();
-    return () => controller.abort();
-  }, [url, attempt]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [url, attempt, refreshMs]);
   return { data, error, retry: () => setAttempt(attempt + 1) };
 }

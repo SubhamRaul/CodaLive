@@ -60,6 +60,8 @@ async function start() {
   const interviewRoutes = sessionRoutes(sessionService, authenticate);
 
   const app = express();
+  // Render forwards requests through its proxy. Use the forwarded client IP for rate limits.
+  if (process.env.RENDER === "true") app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use("/api", api(db.ping, authenticationRoutes, interviewRoutes));
   // Next.js handles page requests after Express handles the API.

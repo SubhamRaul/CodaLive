@@ -25,8 +25,10 @@ export function sessionRoutes(
   });
 
   router.get("/invites/:token", controller.previewInvite);
+  router.post("/invites/:token/join", controller.join);
 
   router.use("/sessions", authenticate);
+  
   router.post("/sessions", emailLimit, controller.create);
   router.post(
     "/sessions/:id/resend",
