@@ -1,7 +1,9 @@
 // Run after npm run build. Only uses an isolated, disposable database.
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import { MongoClient } from "mongodb";
-import { randomBytes } from "node:crypto";
+import jwt from "jsonwebtoken";
+import { once } from "node:events";
+import { randomUUID, createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { io } from "socket.io-client";
@@ -12,12 +14,13 @@ const uri = db.getUri("smoke");
 const client = new MongoClient(uri);
 const port = "36471";
 const url = "http://127.0.0.1:" + port;
+const secret = randomBytes(32).toString("hex");
 const app = spawn(process.execPath, ["build/server/main.js", "--production"], {
   env: {
     ...process.env,
     PORT: port,
     MONGODB_URI: uri,
-    AUTH_SECRET: randomBytes(32).toString("hex"),
+    AUTH_SECRET: secret,
   },
   stdio: "inherit",
 });
@@ -37,6 +40,86 @@ try {
     assert.equal(await socket.timeout(5000).emitWithAck("probe"), "ok");
   } finally {
     socket.close();
+  }
+
+  const ownerId = randomUUID();
+  const id = randomUUID();
+  const token = randomBytes(32).toString("base64url");
+  await client
+    .db()
+    .collection("users")
+    .insertOne({
+      _id: ownerId,
+      email: "sample@example.com",
+      emailVerified: true,
+    });
+  await client
+    .db()
+    .collection("sessions")
+    .insertOne({
+      _id: id,
+      ownerId,
+      title: "Demo",
+      language: "python",
+      durationMinutes: 1,
+      status: "not_started",
+      createdAt: new Date(),
+      problemStatement: "Add two numbers",
+      inviteHash: createHash("sha256").update(token).digest("hex"),
+    });
+  const joined = await fetch(url + "/api/invites/" + token + "/join", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Alex" }),
+  });
+  assert.equal(joined.status, 200);
+  const grant = joined.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("room_" + id + "="));
+  assert.ok(grant);
+  const ownerCookie = "session=" + jwt.sign({ sub: ownerId }, secret);
+  function connect(role, cookie) {
+    return io(url + "/room", {
+      auth: { id, role },
+      extraHeaders: { cookie },
+      transports: ["websocket"],
+      forceNew: true,
+    });
+  }
+  function nextState(socket) {
+    return once(socket, "room:state", {
+      signal: AbortSignal.timeout(5000),
+    }).then(([state]) => state);
+  }
+  const owner = connect("owner", ownerCookie);
+  const candidate = connect("candidate", grant.split(";")[0]);
+  const stranger = connect("candidate", "room_" + id + "=invalid");
+  try {
+    const [waiting] = await Promise.all([
+      nextState(candidate),
+      nextState(owner),
+      once(stranger, "disconnect", { signal: AbortSignal.timeout(5000) }),
+    ]);
+    assert.equal(waiting.problemStatement, null);
+    assert.equal(
+      await candidate.timeout(5000).emitWithAck("room:start"),
+      false,
+    );
+    const live = nextState(candidate);
+    assert.equal(await owner.timeout(5000).emitWithAck("room:start"), true);
+    assert.equal((await live).problemStatement, "Add two numbers");
+    assert.equal(await candidate.timeout(5000).emitWithAck("room:end"), false);
+    const ended = nextState(candidate);
+    const result = await fetch(url + "/api/sessions/" + id + "/end", {
+      method: "POST",
+      headers: { cookie: ownerCookie },
+    });
+    assert.equal(result.status, 200);
+    assert.equal((await ended).status, "ended");
+  } finally {
+    owner.close();
+    candidate.close();
+    stranger.close();
   }
   console.log("Production smoke passed");
 } finally {

@@ -29,6 +29,17 @@ function setGrant(res: Response, token: string, grant: string) {
   });
 }
 
+// The invite cookie is scoped to /api/invites and cannot reach Socket.IO.
+function setRoomGrant(res: Response, id: string, grant: string) {
+  res.cookie("room_" + id, grant, {
+    path: "/socket.io",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
+
 const newSessionSchema = z.strictObject({
   candidateEmail: z.string().trim().email().max(254).toLowerCase(),
   language: z.enum(editorLanguages, {
@@ -115,6 +126,7 @@ export function createSessionController(sessions: SessionService) {
       });
       return;
     }
+    if (invitation.roomId && grant) setRoomGrant(res, invitation.roomId, grant);
     // Set the cookie before joining so a lost POST response can be recovered.
     if (!grant && invitation.seat === "available") {
       setGrant(res, token, randomBytes(32).toString("base64url"));
@@ -152,6 +164,7 @@ export function createSessionController(sessions: SessionService) {
       return;
     }
     setGrant(res, token, grant);
+    if (invitation.roomId) setRoomGrant(res, invitation.roomId, grant);
     res.set("Cache-Control", "private, no-store").json({ data: invitation });
   }
 

@@ -1,4 +1,5 @@
 "use client";
+import Room from "../../interviews/Room";
 import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { CodeXml } from "lucide-react";
@@ -102,14 +103,7 @@ function CandidateLobby({ token }: { token: string }) {
             {data.seat === "joined" && (
               <div className="lobby" role="status">
                 <h2>Welcome, {data.candidateName}</h2>
-                {data.status === "live" ? (
-                  <p>The interview is live.</p>
-                ) : (
-                  <p>
-                    Waiting for the interviewer to start. Your time hasn’t
-                    started yet.
-                  </p>
-                )}
+                {data.roomId && <Room id={data.roomId} role="candidate" />}
               </div>
             )}
           </>

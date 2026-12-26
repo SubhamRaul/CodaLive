@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { createLifecycle } from "./services/lifecycle";
+import { attachRooms } from "./sockets/rooms";
 import express from "express";
 import { createServer } from "node:http";
 import next from "next";
@@ -57,7 +59,8 @@ async function start() {
     appUrl,
   );
   const authenticate = createAuthenticate(AUTH_SECRET, auth);
-  const interviewRoutes = sessionRoutes(sessionService, authenticate);
+  const rooms = createLifecycle(sessions);
+  const interviewRoutes = sessionRoutes(sessionService, authenticate, rooms);
 
   const app = express();
   // Render forwards requests through its proxy. Use the forwarded client IP for rate limits.
@@ -69,9 +72,15 @@ async function start() {
   app.use((req, res) => handle(req, res));
   const http = createServer(app);
   const io = attachSockets(http);
+  attachRooms(io, rooms, auth, AUTH_SECRET);
+  await rooms.expireDue();
+  const timer = setInterval(() => {
+    rooms.expireDue().catch(() => console.error("Could not expire interviews"));
+  }, 1000);
   http.listen(port, () => console.log("CodaLive listening on port", port));
 
   async function shutdown() {
+    clearInterval(timer);
     await io.close();
     await db.close();
     await web.close();

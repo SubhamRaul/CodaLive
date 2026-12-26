@@ -40,13 +40,23 @@ export type SessionDetails = SessionSummary & {
 };
 
 export type SessionList = {
-  items: SessionSummary[];
+  items: SessionSummary[];  
   page: number;
   totalPages: number;
   total: number;
 };
 
+export type RoomState = {
+  status: SessionStatus;
+  serverTime: number;
+  startedAt: number | null;
+  deadline: number | null;
+  endedAt: number | null;
+  problemStatement: string | null;
+};
+
 export type Invitation = {
+  roomId: string | null;
   seat: "available" | "joined" | "occupied" | "closed";
   candidateName: string | null;
   title: string;

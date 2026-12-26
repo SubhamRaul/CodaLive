@@ -36,6 +36,9 @@ export type SessionRecord = Omit<NewSession, "candidateEmail"> & {
   _id: string;
   ownerId: string;
   status: SessionStatus;
+  startedAt?: Date;
+  deadline?: Date;
+  endedAt?: Date;
   createdAt: Date;
   inviteHash: string;
 };
@@ -58,6 +61,7 @@ export function database(uri: string) {
       await challenges.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
       const sessions = db.collection<SessionRecord>("sessions");
+      await sessions.createIndex({ status: 1, deadline: 1 });
       // Newest first, with the ID breaking ties when creation times match.
       await sessions.createIndex({ ownerId: 1, createdAt: -1, _id: -1 });
       await sessions.createIndex({

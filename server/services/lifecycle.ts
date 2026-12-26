@@ -1,0 +1,155 @@
+﻿import type { RoomState } from "../../shared/sessions";
+import type { Collection } from "mongodb";
+import type { SessionRecord } from "../db/mongo";
+import { hashInvite } from "./sessions";
+
+export type Lifecycle = ReturnType<typeof createLifecycle>;
+export type Participant = { ownerId: string } | { grant: string };
+
+export function createLifecycle(
+  sessions: Collection<SessionRecord>,
+  now = Date.now,
+) {
+  const pending = new Map<string, Promise<void>>();
+  let broadcast = (_id: string, _state: RoomState) => {};
+
+  // Each room waits for its previous operation. Other rooms can run independently.
+  // need to understand
+  async function inOrder<T>(id: string, work: () => Promise<T>) {
+    const previous = pending.get(id) ?? Promise.resolve();
+    const result = previous.then(work);
+    // A failed database operation must not block the next request.
+    const done = result.then(
+      () => {},
+      () => {},
+    );
+    pending.set(id, done);
+    try {
+      return await result;
+    } finally {
+      if (pending.get(id) === done) pending.delete(id);
+    }
+  }
+
+  function snapshot(room: SessionRecord): RoomState {
+    return {
+      status: room.status,
+      serverTime: now(),
+      deadline: room.deadline?.getTime() ?? null,
+      startedAt: room.startedAt?.getTime() ?? null,
+      endedAt: room.endedAt?.getTime() ?? null,
+      problemStatement: room.status === "live" ? room.problemStatement : null,
+    };
+  }
+
+  async function finish(room: SessionRecord, endedAt: Date) {
+    const ended = await sessions.findOneAndUpdate(
+      { _id: room._id, status: "live" },
+      { $set: { status: "ended", endedAt } },
+      { returnDocument: "after" },
+    );
+    if (ended) broadcast(room._id, snapshot(ended));
+    return ended;
+  }
+
+  async function checkDeadline(room: SessionRecord) {
+    if (
+      room.status === "live" &&
+      room.deadline &&
+      now() >= room.deadline.getTime()
+    ) {
+      return finish(room, room.deadline);
+    }
+    return room;
+  }
+
+  async function load(id: string, participant: Participant) {
+    const access =
+      "ownerId" in participant
+        ? { ownerId: participant.ownerId }
+        : { "candidate.grantHash": hashInvite(participant.grant) };
+    const room = await sessions.findOne({ _id: id, ...access });
+    return room && checkDeadline(room);
+  }
+
+  function join(id: string, participant: Participant) {
+    return inOrder(id, async () => {
+      const room = await load(id, participant);
+      return room && snapshot(room);
+    });
+  }
+
+  function change(id: string, ownerId: string, action: "start" | "end") {
+    return inOrder(id, async () => {
+      const room = await load(id, { ownerId });
+      if (!room) return null;
+      const time = now();
+      if (action === "end") {
+        if (room.status !== "live" || !room.deadline) return null;
+        const ended = await finish(
+          room,
+          new Date(Math.min(time, room.deadline.getTime())),
+        );
+        return ended && snapshot(ended);
+      }
+      // The status filter prevents a second start from resetting the clock.
+      const started = await sessions.findOneAndUpdate(
+        { _id: id, ownerId, status: "not_started" },
+        {
+          $set: {
+            status: "live",
+            startedAt: new Date(time),
+            deadline: new Date(time + room.durationMinutes * 60_000),
+          },
+        },
+        { returnDocument: "after" },
+      );
+      if (!started) return null;
+      const state = snapshot(started);
+      broadcast(id, state);
+      return state;
+    });
+  }
+
+  function runEdit(
+    id: string,
+    participant: Participant,
+    save: () => Promise<void>,
+  ) {
+    return inOrder(id, async () => {
+      const room = await load(id, participant);
+      if (
+        room?.status !== "live" ||
+        !room.deadline ||
+        now() >= room.deadline.getTime()
+      )
+        return false;
+      await save();
+      return true;
+    });
+  }
+
+  // Also picks up interviews left live when the server restarted.
+  async function expireDue() {
+    const due = sessions.find(
+      { status: "live", deadline: { $lte: new Date(now()) } },
+      { projection: { _id: 1 } },
+    );
+    for await (const { _id } of due) {
+      await inOrder(_id, async () => {
+        const room = await sessions.findOne({ _id });
+        if (room) await checkDeadline(room);
+      });
+    }
+  }
+
+  return {
+    join,
+    change,
+    runEdit,
+    expireDue,
+    onChange(listener: typeof broadcast) {
+      broadcast = listener;
+    },
+  };
+}

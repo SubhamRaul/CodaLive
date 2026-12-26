@@ -6,7 +6,7 @@ import type { AuthService } from "../services/auth";
 
 const tokenSchema = z.object({ sub: z.string().uuid() });
 
-function readUserId(token: string, secret: string) {
+export function readUserId(token: string, secret: string) {
   try {
     const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
     return tokenSchema.parse(payload).sub;

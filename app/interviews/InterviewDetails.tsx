@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock3, Copy, Mail, Trash2 } from "lucide-react";
 import { languageLabels, type SessionDetails } from "../../shared/sessions";
+import Room from "./Room";
 import Status from "./Status";
 import { useSessionData, resendInvitation, deleteInterview } from "./api";
 
@@ -189,6 +190,11 @@ export default function InterviewDetails({ id }: { id: string }) {
               : "Waiting for the candidate to join."}
           </p>
         </div>
+      )}
+      {data.status === "ended" ? (
+        <p>This interview has ended.</p>
+      ) : (
+        <Room key={id} id={id} role="owner" />
       )}
       <InvitationActions session={data} />
       <h2>Problem statement</h2>

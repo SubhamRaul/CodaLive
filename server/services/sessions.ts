@@ -24,7 +24,7 @@ function summarize(session: SessionRecord): SessionSummary {
   };
 }
 
-function hashInvite(token: string) {
+export function hashInvite(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
@@ -152,6 +152,7 @@ export function createSessionService(
     // Only the browser that claimed the seat may see the candidate's name.
     return {
       seat,
+      roomId: seat === "joined" ? session._id : null,
       candidateName: seat === "joined" ? session.candidate!.name : null,
       title: session.title,
       language: session.language ?? null,

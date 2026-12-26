@@ -1,3 +1,4 @@
+import type { Lifecycle } from "../services/lifecycle";
 import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createSessionController } from "../controllers/sessionController";
@@ -7,6 +8,7 @@ import type { SessionService } from "../services/sessions";
 export function sessionRoutes(
   sessions: SessionService,
   authenticate: RequestHandler,
+  rooms: Lifecycle,
 ) {
   const router = Router();
   const controller = createSessionController(sessions);
@@ -28,7 +30,7 @@ export function sessionRoutes(
   router.post("/invites/:token/join", controller.join);
 
   router.use("/sessions", authenticate);
-  
+
   router.post("/sessions", emailLimit, controller.create);
   router.post(
     "/sessions/:id/resend",
@@ -36,6 +38,27 @@ export function sessionRoutes(
     emailLimit,
     controller.resendInvite,
   );
+  for (const action of ["start", "end"] as const) {
+    router.post("/sessions/:id/" + action, checkOwner, async (_req, res) => {
+      const state = await rooms.change(
+        res.locals.session.id,
+        res.locals.user.id,
+        action,
+      );
+      if (!state) {
+        res
+          .status(409)
+          .json({
+            error: {
+              code: "INVALID_STATE",
+              message: "Cannot " + action + " this interview.",
+            },
+          });
+        return;
+      }
+      res.json({ data: state });
+    });
+  }
   router.delete("/sessions/:id", checkOwner, controller.remove);
   router.get("/sessions", controller.list);
   router.get("/sessions/:id", checkOwner, controller.show);
