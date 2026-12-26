@@ -12,6 +12,7 @@ export default function NewInterview() {
     event.preventDefault();
     if (saving) return;
     const form = new FormData(event.currentTarget);
+    const candidateEmail = String(form.get("candidateEmail")).trim();
     const title = String(form.get("title")).trim();
     const problemStatement = String(form.get("problemStatement")).trim();
     const language = editorLanguages.find(
@@ -30,6 +31,7 @@ export default function NewInterview() {
     setError("");
     try {
       const interview = await createInterview({
+        candidateEmail,
         title,
         problemStatement,
         language,
@@ -56,6 +58,16 @@ export default function NewInterview() {
             name="title"
             placeholder="e.g. Frontend engineering interview"
             maxLength={120}
+            required
+          />
+        </label>
+        <label>
+          Candidate email
+          <input
+            type="email"
+            name="candidateEmail"
+            placeholder="candidate@example.com"
+            maxLength={254}
             required
           />
         </label>
@@ -97,7 +109,9 @@ export default function NewInterview() {
         </div>
         {error && <p role="alert">{error}</p>}
         <button disabled={saving}>
-          {saving ? "Creating..." : "Create interview"}
+          {saving
+            ? "Saving and sending..."
+            : "Create interview and send invite"}
         </button>
       </form>
     </article>

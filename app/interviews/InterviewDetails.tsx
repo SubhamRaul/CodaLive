@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Check, Clock3, Copy } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Clock3, Copy, Mail, Trash2 } from "lucide-react";
 import { languageLabels, type SessionDetails } from "../../shared/sessions";
 import Status from "./Status";
-import { useSessionData } from "./api";
+import { useSessionData, resendInvitation, deleteInterview } from "./api";
 
-function CandidateLink({ path }: { path: string }) {
-  const link = new URL(path, window.location.origin).href;
+function CandidateLink({ link }: { link: string }) {
   const [message, setMessage] = useState("");
   async function copy() {
     try {
@@ -16,8 +16,7 @@ function CandidateLink({ path }: { path: string }) {
     }
   }
   return (
-    <div className="invite">
-      <h2>Candidate invite</h2>
+    <>
       <div className="copy-row">
         <input
           aria-label="Candidate invite link"
@@ -35,6 +34,121 @@ function CandidateLink({ path }: { path: string }) {
           ? message
           : "Only share this link with the intended candidate."}
       </p>
+    </>
+  );
+}
+
+function InvitationActions({ session }: { session: SessionDetails }) {
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  if (!session.invitePath) return null;
+  const link =
+    session.inviteUrl ||
+    new URL(session.invitePath, window.location.origin).href;
+
+  async function resend() {
+    setSending(true);
+    setError("");
+    setNotice("");
+    try {
+      await resendInvitation(session.id);
+      setNotice("Invitation sent again.");
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Unable to resend invitation.",
+      );
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const statusMessages = {
+    sent: "Invitation sent.",
+    pending: "Sending has not been confirmed.",
+    failed:
+      "Interview saved. Email could not be sent. Try again or copy the link.",
+  };
+  const status = session.inviteEmailStatus
+    ? statusMessages[session.inviteEmailStatus]
+    : "";
+  return (
+    <div className="invite">
+      <h2>Candidate invite</h2>
+      {session.candidateEmail && (
+        <>
+          <div className="invite-recipient">
+            <span>{session.candidateEmail}</span>
+            <button className="secondary" disabled={sending} onClick={resend}>
+              <Mail size={16} />
+              {sending ? "Sending..." : "Resend email"}
+            </button>
+          </div>
+          <p role="status">
+            {sending ? "Sending invitation..." : error || notice || status}
+          </p>
+        </>
+      )}
+      <CandidateLink link={link} />
+    </div>
+  );
+}
+
+function DeleteInterview({ session }: { session: SessionDetails }) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+
+  async function remove() {
+    setDeleting(true);
+    setError("");
+    try {
+      await deleteInterview(session.id);
+      router.replace("/");
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Unable to delete interview.",
+      );
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <div className="delete-interview">
+      {confirming && (
+        <p>
+          Delete <b>{session.title}</b> permanently? The candidate link will
+          stop working. This cannot be undone.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="delete-actions">
+        {confirming && (
+          <button
+            className="secondary"
+            disabled={deleting}
+            onClick={() => {
+              setConfirming(false);
+              setError("");
+            }}
+          >
+            Cancel
+          </button>
+        )}
+        <button
+          className="danger"
+          disabled={deleting}
+          onClick={confirming ? remove : () => setConfirming(true)}
+        >
+          <Trash2 size={16} />
+          {deleting
+            ? "Deleting..."
+            : confirming
+              ? "Confirm deletion"
+              : "Delete interview"}
+        </button>
+      </div>
     </div>
   );
 }
@@ -65,9 +179,10 @@ export default function InterviewDetails({ id }: { id: string }) {
         )}
       </div>
       <h1>{data.title}</h1>
-      {data.invitePath && <CandidateLink path={data.invitePath} />}
+      <InvitationActions session={data} />
       <h2>Problem statement</h2>
       <p className="problem">{data.problemStatement}</p>
+      <DeleteInterview session={data} />
     </article>
   );
 }

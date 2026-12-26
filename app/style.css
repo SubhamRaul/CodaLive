@@ -373,3 +373,42 @@ textarea {
     font-size: 12px;
   }
 }
+
+.invite-recipient,
+.delete-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.invite-recipient {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.invite-recipient span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.invite .copy-row {
+  margin-top: 20px;
+}
+.delete-interview {
+  border-top: 1px solid #394661;
+  margin-top: 32px;
+  padding-top: 20px;
+}
+.delete-interview p {
+  margin-top: 0;
+}
+.delete-actions {
+  justify-content: flex-end;
+  font-size: 14px;
+}
+.danger {
+  background: #432531;
+  color: #ffbfc6;
+  border: 1px solid #88404e;
+}
+.danger:hover {
+  background: #562836;
+}

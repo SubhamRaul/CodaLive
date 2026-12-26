@@ -1,9 +1,14 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { editorLanguages, sessionStatuses } from "../../shared/sessions";
+import {
+  editorLanguages,
+  sessionStatuses,
+  type SessionDetails,
+} from "../../shared/sessions";
 import type { SessionService } from "../services/sessions";
 
 const newSessionSchema = z.strictObject({
+  candidateEmail: z.string().trim().email().max(254).toLowerCase(),
   language: z.enum(editorLanguages, {
     error: "Select a supported programming language",
   }),
@@ -39,6 +44,52 @@ export function createSessionController(sessions: SessionService) {
     res.json({ data: res.locals.session });
   }
 
+  async function resendInvite(_req: Request, res: Response) {
+    // Ownership middleware loads the original recipient. The caller cannot replace it.
+    const session: SessionDetails = res.locals.session;
+    if (!session.candidateEmail || !session.invitePath) {
+      res
+        .status(409)
+        .json({
+          error: {
+            code: "INVITE_UNAVAILABLE",
+            message: "This interview has no active email invitation.",
+          },
+        });
+      return;
+    }
+    const status = await sessions.emailInvite(res.locals.user.id, session);
+    if (status === "failed") {
+      res
+        .status(502)
+        .json({
+          error: {
+            code: "EMAIL_FAILED",
+            message:
+              "Could not send the invitation. Try again or copy the link.",
+          },
+        });
+      return;
+    }
+    res.json({ data: { inviteEmailStatus: status } });
+  }
+
+  async function remove(_req: Request, res: Response) {
+    const deleted = await sessions.remove(
+      res.locals.user.id,
+      res.locals.session.id,
+    );
+    if (!deleted) {
+      res
+        .status(404)
+        .json({
+          error: { code: "SESSION_NOT_FOUND", message: "Interview not found" },
+        });
+      return;
+    }
+    res.json({ data: { deleted: true } });
+  }
+
   async function previewInvite(req: Request, res: Response) {
     const { token } = z
       .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
@@ -53,5 +104,5 @@ export function createSessionController(sessions: SessionService) {
     res.json({ data: invitation });
   }
 
-  return { create, list, show, previewInvite };
+  return { create, list, show, previewInvite, resendInvite, remove };
 }

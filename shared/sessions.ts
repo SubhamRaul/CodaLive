@@ -12,6 +12,7 @@ export const languageLabels: Record<EditorLanguage, string> = {
 };
 
 export type NewSession = {
+  candidateEmail: string;
   language: EditorLanguage;
   title: string;
   problemStatement: string;
@@ -27,7 +28,12 @@ export type SessionSummary = {
   createdAt: string;
 };
 
+export type InviteEmailStatus = "pending" | "sent" | "failed";
+
 export type SessionDetails = SessionSummary & {
+  candidateEmail: string | null;
+  inviteEmailStatus: InviteEmailStatus | null;
+  inviteUrl: string | null;
   problemStatement: string;
   invitePath: string | null;
 };

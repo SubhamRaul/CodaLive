@@ -14,7 +14,8 @@ async function request<T>(url: string, options: RequestInit): Promise<T> {
   if (!response.ok) {
     if (response.status === 401)
       throw new Error("Your session expired. Refresh the page to sign in.");
-    throw new Error(result.error.message);
+    const emailError = result.error.fields?.candidateEmail?.[0];
+    throw new Error(emailError || result.error.message);
   }
   return result.data;
 }
@@ -25,6 +26,20 @@ export function createInterview(input: NewSession) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
+}
+
+export function resendInvitation(id: string) {
+  return request<{ inviteEmailStatus: "sent" }>(
+    "/api/sessions/" + encodeURIComponent(id) + "/resend",
+    { method: "POST" },
+  );
+}
+
+export function deleteInterview(id: string) {
+  return request<{ deleted: boolean }>(
+    "/api/sessions/" + encodeURIComponent(id),
+    { method: "DELETE" },
+  );
 }
 
 // Cancel the previous request when the user changes filters or leaves this page.

@@ -7,7 +7,7 @@ import { database } from "./db/mongo";
 import { api } from "./routes/api";
 import { attachSockets } from "./sockets";
 import { createAuthService } from "./services/auth";
-import { createCodeSender } from "./services/email";
+import { createEmailService } from "./services/email";
 import { authRoutes } from "./routes/auth";
 import { createSessionService } from "./services/sessions";
 import { sessionRoutes } from "./routes/sessions";
@@ -38,10 +38,24 @@ async function start() {
 
   const db = database(MONGODB_URI);
   const { users, challenges, sessions } = await db.connect();
-  const auth = createAuthService(users, challenges, createCodeSender());
+  const email = createEmailService();
+  const auth = createAuthService(users, challenges, email.sendCode);
   const authenticationRoutes = authRoutes(auth, AUTH_SECRET);
 
-  const sessionService = createSessionService(sessions, AUTH_SECRET);
+  // Use a trusted origin for email links, never a request's Host header.
+  const configuredUrl =
+    process.env.APP_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    (dev ? "http://localhost:" + port : undefined);
+  const appUrl = configuredUrl
+    ? z.url({ protocol: /^https?$/ }).parse(configuredUrl)
+    : undefined;
+  const sessionService = createSessionService(
+    sessions,
+    AUTH_SECRET,
+    email.sendInvitation,
+    appUrl,
+  );
   const authenticate = createAuthenticate(AUTH_SECRET, auth);
   const interviewRoutes = sessionRoutes(sessionService, authenticate);
 

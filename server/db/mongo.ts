@@ -1,4 +1,8 @@
-import type { NewSession, SessionStatus } from "../../shared/sessions";
+import type {
+  NewSession,
+  SessionStatus,
+  InviteEmailStatus,
+} from "../../shared/sessions";
 import { MongoClient } from "mongodb";
 
 export type UserRecord = {
@@ -20,7 +24,10 @@ export type OtpChallengeRecord = {
   consumedAt?: Date;
 };
 
-export type SessionRecord = NewSession & {
+// Interviews created before email invitations have no recipient.
+export type SessionRecord = Omit<NewSession, "candidateEmail"> & {
+  candidateEmail?: string;
+  inviteEmailStatus?: InviteEmailStatus;
   _id: string;
   ownerId: string;
   status: SessionStatus;

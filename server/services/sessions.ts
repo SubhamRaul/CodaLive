@@ -1,5 +1,6 @@
 import { createHmac, createHash, randomUUID } from "node:crypto";
 import type { Collection } from "mongodb";
+import type { InvitationSender } from "./email";
 import type { SessionRecord } from "../db/mongo";
 import type {
   NewSession,
@@ -30,6 +31,8 @@ function hashInvite(token: string) {
 export function createSessionService(
   sessions: Collection<SessionRecord>,
   secret: string,
+  sendInvitation: InvitationSender,
+  appUrl?: string,
 ) {
   // Recreate the same link for the owner without storing the usable token in MongoDB.
   function inviteToken(id: string) {
@@ -39,12 +42,46 @@ export function createSessionService(
   }
 
   function details(session: SessionRecord): SessionDetails {
+    const invitePath =
+      session.status === "ended" ? null : "/join/" + inviteToken(session._id);
+    const inviteUrl =
+      invitePath && appUrl ? new URL(invitePath, appUrl).href : null;
     return {
       ...summarize(session),
       problemStatement: session.problemStatement,
-      invitePath:
-        session.status === "ended" ? null : "/join/" + inviteToken(session._id),
+      candidateEmail: session.candidateEmail ?? null,
+      inviteEmailStatus: session.inviteEmailStatus ?? null,
+      invitePath,
+      inviteUrl,
     };
+  }
+
+  async function emailInvite(ownerId: string, session: SessionDetails) {
+    let status: "sent" | "failed" = "sent";
+    try {
+      if (!session.candidateEmail || !session.inviteUrl)
+        throw new Error("Missing invitation details");
+      await sendInvitation({
+        recipient: session.candidateEmail,
+        title: session.title,
+        durationMinutes: session.durationMinutes,
+        language: session.language,
+        link: session.inviteUrl,
+      });
+    } catch {
+      // A mail failure must not undo the saved interview.
+      status = "failed";
+    }
+    await sessions.updateOne(
+      { _id: session.id, ownerId },
+      { $set: { inviteEmailStatus: status } },
+    );
+    return status;
+  }
+
+  async function remove(ownerId: string, id: string) {
+    const result = await sessions.deleteOne({ _id: id, ownerId });
+    return result.deletedCount === 1;
   }
 
   async function create(ownerId: string, input: NewSession) {
@@ -56,9 +93,12 @@ export function createSessionService(
       status: "not_started",
       createdAt: new Date(),
       inviteHash: hashInvite(inviteToken(id)),
+      inviteEmailStatus: "pending",
     };
     await sessions.insertOne(session);
-    return details(session);
+    const interview = details(session);
+    interview.inviteEmailStatus = await emailInvite(ownerId, interview);
+    return interview;
   }
 
   async function list(
@@ -110,5 +150,5 @@ export function createSessionService(
     };
   }
 
-  return { create, list, findOwned, previewInvite };
+  return { create, list, findOwned, previewInvite, emailInvite, remove };
 }
