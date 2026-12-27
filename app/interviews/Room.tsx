@@ -13,21 +13,31 @@ export default function Room({
   id,
   role,
   language,
+  onEnded,
 }: {
   id: string;
+  onEnded: () => void;
   language: EditorLanguage | null;
   role: "owner" | "candidate";
 }) {
   const [socket, setSocket] = useState<Socket | null>(null);
+  const [connectionId, setConnectionId] = useState<string>();
   const [room, setRoom] = useState<RoomState | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const connection = io("/room", { auth: { id, role } });
+    const connection = io("/room", { auth: { id, role }, forceNew: true });
     let timer: ReturnType<typeof setInterval>;
     connection.on("room:state", (state: RoomState) => {
+      if (state.status === "ended") {
+        // Fetch the final code through the authenticated HTTP endpoint.
+        setConnectionId(undefined);
+        onEnded();
+        return;
+      }
+      setConnectionId(connection.id);
       setSocket(connection);
       setRoom(state);
       setError("");
@@ -43,24 +53,40 @@ export default function Room({
       tick();
       timer = setInterval(tick, 250);
     });
-    connection.on("disconnect", () => {
-      clearInterval(timer);
-      setSocket(null);
-      setError("Room disconnected. Refresh if the connection does not return.");
+    connection.on("disconnect", (reason) => {
+      setConnectionId(undefined);
+      setError(
+        reason === "io server disconnect"
+          ? "Room access could not be verified. Refresh to try again."
+          : "Connection lost. Reconnecting...",
+      );
     });
+
+    // Lock immediately when the browser reports an outage, before the heartbeat times out.
+    function offline() {
+      connection.disconnect();
+    }
+    function online() {
+      connection.connect();
+    }
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
     connection.on("connect_error", () =>
       setError("Cannot connect to interview. Retrying…"),
     );
     return () => {
       clearInterval(timer);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
       connection.removeAllListeners();
       connection.disconnect();
     };
-  }, [id, role]);
+  }, [id, role, onEnded]);
 
   async function change(action: "start" | "end") {
     if (
-      !socket ||
+      !socket?.connected ||
+      !connectionId ||
       (action === "end" &&
         !window.confirm("End this interview for both participants?"))
     )
@@ -82,11 +108,10 @@ export default function Room({
 
   if (!socket || !room)
     return <p role="status">{error || "Connecting to interview…"}</p>;
-  if (room.status === "ended")
-    return <p role="status">This interview has ended.</p>;
   const live = room.status === "live";
   return (
     <div className="lobby">
+      {error && <p role="alert">{error}</p>}
       {live ? (
         <>
           <h2>
@@ -102,17 +127,22 @@ export default function Room({
       )}
       {role === "owner" && (
         <button
-          disabled={busy || (live && !seconds)}
+          disabled={!connectionId || busy || (live && !seconds)}
           className={live ? "danger" : ""}
           onClick={() => change(live ? "end" : "start")}
         >
           {live ? "End interview" : "Start interview"}
         </button>
       )}
-      {live && seconds > 0 && (
-        <CodeEditor socket={socket} language={language} role={role} />
+      {live && (
+        <CodeEditor
+          id={id}
+          socket={socket}
+          connectionId={seconds > 0 ? connectionId : undefined}
+          language={language}
+          role={role}
+        />
       )}
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

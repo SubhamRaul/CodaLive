@@ -32,6 +32,10 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
       .addCookies([
         { name: "session", value: ownerCookie.slice("session=".length), url },
       ]);
+    let pauseSync = false;
+    let releaseSync;
+    let loseGuestAck = false;
+    let dropGuestEdits = false;
     let held = false;
     const queue = [];
     let sent = 0;
@@ -43,11 +47,22 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
         socket.onMessage((message) => {
           if (typeof message === "string" && message.includes("editor:update"))
             sent++;
+          if (
+            page === guest &&
+            pauseSync &&
+            typeof message === "string" &&
+            message.includes("editor:sync")
+          ) {
+            releaseSync = () => server.send(message);
+            return;
+          }
+          if (page === guest && dropGuestEdits) return;
           server.send(message);
         });
         server.onMessage((message) => {
           if (typeof message === "string" && message.includes("editor:update"))
             received++;
+          if (page === guest && loseGuestAck) return;
           if (held) queue.push(() => socket.send(message));
           else socket.send(message);
         });
@@ -155,19 +170,121 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     }
     await guest.getByText("Saved", { exact: true }).waitFor();
     await expect.poll(() => text(owner)).toBe("print(42)");
+    async function readOnly(page) {
+      return page.evaluate(() => {
+        const { editor } = window.monaco;
+        return editor.getEditors()[0].getOption(editor.EditorOption.readOnly);
+      });
+    }
+    async function disconnect(page) {
+      await page.context().setOffline(true);
+      await page.getByText("Read only", { exact: true }).waitFor();
+      expect(await readOnly(page)).toBe(true);
+    }
+    async function reconnect(page) {
+      await page.context().setOffline(false);
+      await page.getByText("Synced", { exact: true }).waitFor();
+      expect(await readOnly(page)).toBe(false);
+    }
+    async function finalCode(page, expected) {
+      await page.getByText("Interview completed").waitFor();
+      await page.locator(".monaco-editor").waitFor();
+      expect(await readOnly(page)).toBe(true);
+      expect(await text(page)).toBe(expected);
+    }
+
+    const edits = db.collection("edits");
+    const originalDeadline = (
+      await db.collection("sessions").findOne({ _id: id })
+    ).deadline;
+    const before = await edits.countDocuments({ sessionId: id });
+    // The edit reached MongoDB but the sender never saw the success reply.
+    loseGuestAck = true;
+    await edit(guest, 7, 9, "43");
+    await expect.poll(() => text(owner)).toBe("print(43)");
+    await guest.getByText("Saving...", { exact: true }).waitFor();
+    const failedPoll = guest.waitForEvent("requestfailed", (req) =>
+      req.url().includes("/api/invites/"),
+    );
+    await disconnect(guest);
+    loseGuestAck = false;
+    await edit(owner, 10, 10, " # saved");
+    await owner.getByText("Saved", { exact: true }).waitFor();
+    await failedPoll;
+    expect(await text(guest)).toBe("print(43)");
+    await reconnect(guest);
+    expect(await text(guest)).toBe("print(43) # saved");
+    expect(await edits.countDocuments({ sessionId: id })).toBe(before + 2);
+    const remaining = await guest.getByText(/Time remaining/).innerText();
+    const [minutes, seconds] = remaining.match(/\d+/g).map(Number);
+    expect(
+      Math.abs(
+        minutes * 60 +
+          seconds -
+          (originalDeadline.getTime() - Date.now()) / 1000,
+      ),
+    ).toBeLessThan(3);
+    console.log("Missed edits, deadline and lost acknowledgement recovered");
+
+    // Drop an outgoing edit completely. Reload must retry the original Yjs bytes.
+    dropGuestEdits = true;
+    await edit(guest, 7, 9, "44");
+    await guest.getByText("Saving...", { exact: true }).waitFor();
+    dropGuestEdits = false;
+    await guest.reload();
+    await guest.getByText("Synced", { exact: true }).waitFor();
+    await expect.poll(() => text(owner)).toBe("print(44) # saved");
+    expect(await text(guest)).toBe("print(44) # saved");
+    expect(await edits.countDocuments({ sessionId: id })).toBe(before + 3);
+
+    // Even with a connected socket, typing must stay locked until the snapshot arrives.
+    pauseSync = true;
+    await guest.reload();
+    await expect.poll(() => Boolean(releaseSync)).toBe(true);
+    expect(await readOnly(guest)).toBe(true);
+    pauseSync = false;
+    releaseSync();
+    await guest.getByText("Synced", { exact: true }).waitFor();
+    expect(await readOnly(guest)).toBe(false);
+    expect(await text(guest)).toBe("print(44) # saved");
+    console.log("Editor remained locked until snapshot arrived");
+
+    await disconnect(owner);
+    await edit(guest, 7, 9, "45");
+    await guest.getByText("Saved", { exact: true }).waitFor();
+    await reconnect(owner);
+    expect(await text(owner)).toBe("print(45) # saved");
+    await owner.reload();
+    await owner.getByText("Synced", { exact: true }).waitFor();
+    expect(await text(owner)).toBe("print(45) # saved");
+    await Promise.all([disconnect(owner), disconnect(guest)]);
+    await Promise.all([reconnect(owner), reconnect(guest)]);
+    expect(await text(guest)).toBe("print(45) # saved");
+    expect(await text(owner)).toBe(await text(guest));
+    console.log("Refresh and simultaneous reconnection passed");
+
+    dropGuestEdits = true;
+    await edit(guest, 7, 9, "99");
+    await guest.getByText("Saving...", { exact: true }).waitFor();
+    await disconnect(guest);
+    dropGuestEdits = false;
     owner.once("dialog", (dialog) => dialog.accept());
     await owner.getByRole("button", { name: "End interview" }).click();
-    for (const page of [owner, guest])
-      await page.locator(".code-surface").waitFor({ state: "detached" });
+    await finalCode(owner, "print(45) # saved");
+    await guest.context().setOffline(false);
+    await finalCode(guest, "print(45) # saved");
+    await expect(guest.getByText(/Some edits were unconfirmed/)).toBeVisible();
+    await guest.reload();
+    await finalCode(guest, "print(45) # saved");
 
     const ended = await db.collection("sessions").findOne({ _id: id });
-    expect(ended.finalCode).toBe("print(42)");
+    expect(ended.finalCode).toBe("print(45) # saved");
     const history = await db
       .collection("edits")
       .find({ sessionId: id })
       .sort({ sequence: 1 })
       .toArray();
-    expect(history.length).toBe(sent);
+    expect(history.length).toBe(before + 4);
     let replay = "";
     for (const edit of history) {
       replay =
@@ -241,6 +358,20 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await picker.selectOption("plaintext");
     await expect(guest.locator(".language-warning")).toHaveCount(0);
     console.log("Candidate language picker and warning checks passed");
+    await disconnect(guest);
+    await edit(owner, 1, 1, "# final\n");
+    await owner.getByText("Saved", { exact: true }).waitFor();
+    const final = await text(owner);
+    await db
+      .collection("sessions")
+      .updateOne(
+        { ownerId, status: "live" },
+        { $set: { deadline: new Date() } },
+      );
+    await finalCode(owner, final);
+    await guest.context().setOffline(false);
+    await finalCode(guest, final);
+    console.log("Read-only final code after offline expiry passed");
   } finally {
     await browser.close();
   }

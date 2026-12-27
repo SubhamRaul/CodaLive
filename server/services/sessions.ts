@@ -48,6 +48,7 @@ export function createSessionService(
       invitePath && appUrl ? new URL(invitePath, appUrl).href : null;
     return {
       ...summarize(session),
+      finalCode: session.status === "ended" ? session.finalCode : undefined,
       candidateName: session.candidate?.name ?? null,
       problemStatement: session.problemStatement,
       candidateEmail: session.candidateEmail ?? null,
@@ -135,19 +136,21 @@ export function createSessionService(
   }
 
   function candidateView(session: SessionRecord, grant?: string): Invitation {
+    const sameBrowser =
+      grant && hashInvite(grant) === session.candidate?.grantHash;
+    const showFinalCode = session.status === "ended" && sameBrowser;
     let seat: Invitation["seat"] = "available";
     if (session.status === "ended") {
       seat = "closed";
     } else if (session.candidate) {
-      const sameBrowser =
-        grant && hashInvite(grant) === session.candidate.grantHash;
       seat = sameBrowser ? "joined" : "occupied";
     }
 
     // Only the browser that claimed the seat may see the candidate's name.
     return {
       seat,
-      roomId: seat === "joined" ? session._id : null,
+      roomId: seat === "joined" || showFinalCode ? session._id : null,
+      finalCode: showFinalCode ? session.finalCode : undefined,
       candidateName: seat === "joined" ? session.candidate!.name : null,
       title: session.title,
       language: session.language ?? null,

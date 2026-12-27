@@ -173,6 +173,30 @@ try {
       .collection("sessions")
       .findOne({ _id: id });
     assert.equal(session.finalCode, "print(42)");
+    const candidateCookie = joined.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("candidateGrant="))
+      .split(";")[0];
+    async function preview(cookie) {
+      const response = await fetch(url + "/api/invites/" + token, {
+        headers: { cookie },
+      });
+      return (await response.json()).data;
+    }
+    const authorized = await preview(candidateCookie);
+    assert.equal(authorized.finalCode, "print(42)");
+    assert.equal(authorized.seat, "closed");
+    assert.equal(authorized.candidateName, null);
+    for (const cookie of [
+      "",
+      "candidateGrant=" + randomBytes(32).toString("base64url"),
+    ]) {
+      const visitor = await preview(cookie);
+      assert.equal(visitor.seat, "closed");
+      assert.equal(visitor.roomId, null);
+      assert.equal("finalCode" in visitor, false);
+    }
+    console.log("Final code restricted to the original candidate grant");
     assert.equal(await send(), false);
     console.log("Failed write, duplicate delivery and manual end passed");
     assert.equal(await owner.timeout(5000).emitWithAck("editor:sync"), null);

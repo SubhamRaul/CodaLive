@@ -81,7 +81,9 @@ export function createSessionController(
   }
 
   function show(_req: Request, res: Response) {
-    res.json({ data: res.locals.session });
+    res
+      .set("Cache-Control", "private, no-store")
+      .json({ data: res.locals.session });
   }
 
   async function resendInvite(_req: Request, res: Response) {
@@ -133,7 +135,8 @@ export function createSessionController(
       });
       return;
     }
-    if (invitation.roomId && grant) setRoomGrant(res, invitation.roomId, grant);
+    if (invitation.seat === "joined" && invitation.roomId && grant)
+      setRoomGrant(res, invitation.roomId, grant);
     // Set the cookie before joining so a lost POST response can be recovered.
     if (!grant && invitation.seat === "available") {
       setGrant(res, token, randomBytes(32).toString("base64url"));

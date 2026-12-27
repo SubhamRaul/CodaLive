@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock3, Copy, Mail, Trash2 } from "lucide-react";
 import { languageLabels, type SessionDetails } from "../../shared/sessions";
+import FinalCode from "./FinalCode";
 import Room from "./Room";
 import Status from "./Status";
 import { useSessionData, resendInvitation, deleteInterview } from "./api";
@@ -192,9 +193,20 @@ export default function InterviewDetails({ id }: { id: string }) {
         </div>
       )}
       {data.status === "ended" ? (
-        <p>This interview has ended.</p>
+        <FinalCode
+          id={id}
+          role="owner"
+          code={data.finalCode}
+          language={data.language}
+        />
       ) : (
-        <Room key={id} id={id} role="owner" language={data.language} />
+        <Room
+          key={id}
+          id={id}
+          role="owner"
+          language={data.language}
+          onEnded={retry}
+        />
       )}
       <InvitationActions session={data} />
       {data.status !== "live" && (

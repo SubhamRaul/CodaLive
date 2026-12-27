@@ -34,6 +34,7 @@ export type SessionSummary = {
 export type InviteEmailStatus = "pending" | "sent" | "failed";
 
 export type SessionDetails = SessionSummary & {
+  finalCode?: string;
   candidateName: string | null;
   candidateEmail: string | null;
   inviteEmailStatus: InviteEmailStatus | null;
@@ -59,6 +60,7 @@ export type RoomState = {
 };
 
 export type Invitation = {
+  finalCode?: string;
   roomId: string | null;
   seat: "available" | "joined" | "occupied" | "closed";
   candidateName: string | null;

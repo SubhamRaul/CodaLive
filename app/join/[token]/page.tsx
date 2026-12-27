@@ -1,4 +1,5 @@
 "use client";
+import FinalCode from "../../interviews/FinalCode";
 import Room from "../../interviews/Room";
 import { useParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -82,7 +83,20 @@ function CandidateLobby({ token }: { token: string }) {
           </>
         )}
         {!data && !error && <p role="status">Checking invitation...</p>}
-        {data && !error && (
+        {data &&
+          !error &&
+          data.seat === "closed" &&
+          (data.roomId ? (
+            <FinalCode
+              id={data.roomId}
+              role="candidate"
+              code={data.finalCode}
+              language={data.language}
+            />
+          ) : (
+            <p>This interview has ended.</p>
+          ))}
+        {data && !error && data.seat !== "closed" && (
           <>
             <p>Interview invitation</p>
             <h1>{data.title}</h1>
@@ -99,7 +113,6 @@ function CandidateLobby({ token }: { token: string }) {
                 your original browser.
               </p>
             )}
-            {data.seat === "closed" && <p>This interview has ended.</p>}
             {data.seat === "joined" && (
               <div>
                 <h2>Welcome, {data.candidateName}</h2>
@@ -107,6 +120,7 @@ function CandidateLobby({ token }: { token: string }) {
                   <Room
                     id={data.roomId}
                     role="candidate"
+                    onEnded={retry}
                     language={data.language}
                   />
                 )}

@@ -1,21 +1,27 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type {
   Invitation,
   NewSession,
   SessionDetails,
 } from "../../shared/sessions";
 
+class ConnectionError extends Error {}
+
 async function request<T>(url: string, options: RequestInit): Promise<T> {
   let response;
+  let result;
   try {
     response = await fetch(url, { ...options, cache: "no-store" });
+    // A connection can also drop while the response body is being read.
+    result = await response.json();
   } catch {
-    throw new Error(
+    throw new ConnectionError(
       "Unable to reach CodaLive. Check your connection and try again.",
     );
   }
-  const result = await response.json();
   if (!response.ok) {
+    if (response.status >= 500)
+      throw new ConnectionError(result.error?.message || "Server unavailable.");
     if (response.status === 401)
       throw new Error("Your session expired. Refresh the page to sign in.");
     const emailError = result.error.fields?.candidateEmail?.[0];
@@ -62,8 +68,10 @@ export function useSessionData<T>(url: string, refreshMs = 0) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
   useEffect(() => {
     const controller = new AbortController();
+    let loaded = false;
     let timer: ReturnType<typeof setTimeout>;
     setData(null);
     setError("");
@@ -71,11 +79,24 @@ export function useSessionData<T>(url: string, refreshMs = 0) {
       try {
         const result = await request<T>(url, { signal: controller.signal });
         if (!controller.signal.aborted) {
+          loaded = true;
           setData(result);
-          if (refreshMs > 0) timer = setTimeout(load, refreshMs);
+          setError("");
+          const ended =
+            result &&
+            typeof result === "object" &&
+            "status" in result &&
+            result.status === "ended";
+          if (refreshMs > 0 && !ended) timer = setTimeout(load, refreshMs);
         }
       } catch (error) {
         if (controller.signal.aborted) return;
+        // An offline poll should not unmount a live editor or stop future polls.
+        if (refreshMs && error instanceof ConnectionError) {
+          if (!loaded) setError("Connection interrupted. Retrying...");
+          timer = setTimeout(load, refreshMs);
+          return;
+        }
         setError(
           error instanceof Error
             ? error.message
@@ -89,5 +110,5 @@ export function useSessionData<T>(url: string, refreshMs = 0) {
       controller.abort();
     };
   }, [url, attempt, refreshMs]);
-  return { data, error, retry: () => setAttempt(attempt + 1) };
+  return { data, error, retry };
 }

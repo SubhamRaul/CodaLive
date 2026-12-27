@@ -1,82 +1,52 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { loader } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import type { Socket } from "socket.io-client";
-import * as Y from "yjs";
 import {
   editorLanguages,
   languageLabels,
   type EditorLanguage,
 } from "../../shared/sessions";
 import { languageWarning } from "./languageWarning";
-import { bindCode } from "./bindCode";
+import { pendingEdits } from "./pendingEdits";
+import { syncEditor } from "./syncEditor";
 
 export default function CodeEditor({
+  id,
   socket,
+  connectionId,
   role,
   language,
 }: {
+  id: string;
   socket: Socket;
+  connectionId?: string;
   role: "owner" | "candidate";
   language: EditorLanguage | null;
 }) {
   const canChoose = role === "candidate" && !language;
   const picker = useRef<HTMLSelectElement>(null);
-  const changeLanguage = useRef<((value: string) => void) | null>(null);
   const container = useRef<HTMLDivElement>(null);
+  const [editor, setEditor] = useState<editor.IStandaloneCodeEditor>();
+  const pending = useMemo(() => pendingEdits(id, role), [id, role]);
   const [status, setStatus] = useState("Loading editor...");
   const [warning, setWarning] = useState("");
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [discarded, setDiscarded] = useState(false);
 
+  // Keep Monaco on screen during outages. Only the Yjs binding gets replaced.
   useEffect(() => {
-    const doc = new Y.Doc();
-    let editor: editor.IStandaloneCodeEditor | undefined;
-    let unbind: (() => void) | undefined;
-    let warningTimer: ReturnType<typeof setTimeout>;
+    let instance: editor.IStandaloneCodeEditor | undefined;
+    let timer: ReturnType<typeof setTimeout>;
     let closed = false;
-    let pending = 0;
-
-    function fail() {
-      if (closed) return;
-      editor?.updateOptions({ readOnly: true });
-      setError(
-        "Code could not sync. Copy any unsent changes before refreshing.",
-      );
-    }
-
-    function receive(update: ArrayBuffer) {
-      Y.applyUpdate(doc, new Uint8Array(update), socket);
-    }
-
-    async function send(update: Uint8Array, origin: unknown) {
-      // Applying a received update also fires Yjs's update event.
-      if (origin === socket || closed) return;
-      pending++;
-      setStatus("Saving...");
-      try {
-        const accepted = await socket
-          .timeout(10000)
-          .emitWithAck("editor:update", update);
-        if (!accepted) fail();
-      } catch {
-        fail();
-      } finally {
-        pending--;
-        if (!closed && !pending) setStatus("Saved");
-      }
-    }
 
     async function open() {
-      // Monaco workers need an absolute URL to load language services.
       loader.config({ paths: { vs: window.location.origin + "/monaco/vs" } });
       const monaco = await loader.init();
-      if (closed) return;
-      socket.on("editor:update", receive);
-      const snapshot = await socket.timeout(10000).emitWithAck("editor:sync");
       if (closed || !container.current) return;
-      if (!snapshot) return fail();
-      receive(snapshot);
-      editor = monaco.editor.create(container.current, {
+      instance = monaco.editor.create(container.current, {
+        readOnly: true,
         language: language ?? picker.current?.value ?? "plaintext",
         renderValidationDecorations: language ? "on" : "off",
         theme: "vs-dark",
@@ -87,44 +57,62 @@ export default function CodeEditor({
         padding: { top: 14 },
         ariaLabel: "Shared code",
       });
-      const model = editor.getModel()!;
-      unbind = bindCode(model, doc);
-      const code = doc.getText("code");
-
+      const model = instance.getModel()!;
       function checkLanguage() {
         const selected = editorLanguages.find(
           (name) => name === model.getLanguageId(),
         );
         setWarning(
-          selected ? languageWarning(code.toString(), selected, canChoose) : "",
+          selected
+            ? languageWarning(model.getValue(), selected, canChoose)
+            : "",
         );
       }
-
-      // Recheck existing code immediately when the candidate switches languages.
-      changeLanguage.current = (value) => {
-        monaco.editor.setModelLanguage(model, value);
-        checkLanguage();
-      };
-      checkLanguage();
-      code.observe(() => {
-        clearTimeout(warningTimer);
-        warningTimer = setTimeout(checkLanguage, 400);
+      model.onDidChangeLanguage(checkLanguage);
+      model.onDidChangeContent(() => {
+        clearTimeout(timer);
+        timer = setTimeout(checkLanguage, 400);
       });
-      doc.on("update", send);
-      setStatus("Synced");
+      setEditor(instance);
     }
-
-    open().catch(fail);
+    open().catch(() =>
+      setError("Unable to load the editor. Refresh to retry."),
+    );
     return () => {
       closed = true;
-      clearTimeout(warningTimer);
-      socket.off("editor:update", receive);
-      changeLanguage.current = null;
-      unbind?.();
-      editor?.dispose();
-      doc.destroy();
+      clearTimeout(timer);
+      instance?.dispose();
     };
-  }, [socket, language, canChoose]);
+  }, [language, canChoose]);
+
+  useEffect(() => {
+    if (!editor || !connectionId) return;
+    setError("");
+    return syncEditor(
+      editor,
+      socket,
+      connectionId,
+      pending,
+      setStatus,
+      setError,
+    );
+  }, [editor, socket, connectionId, pending, attempt]);
+
+  async function changeLanguage(value: string) {
+    const monaco = await loader.init();
+    const model = editor?.getModel();
+    if (model) monaco.editor.setModelLanguage(model, value);
+  }
+
+  function restoreSavedCode() {
+    if (
+      !window.confirm("Discard unconfirmed changes and reload the saved code?")
+    )
+      return;
+    pending.clear();
+    setDiscarded(true);
+    setAttempt(attempt + 1);
+  }
 
   return (
     <div className="shared-code">
@@ -136,7 +124,7 @@ export default function CodeEditor({
             <select
               ref={picker}
               defaultValue="plaintext"
-              onChange={(event) => changeLanguage.current?.(event.target.value)}
+              onChange={(event) => changeLanguage(event.target.value)}
             >
               <option value="plaintext">Plain text</option>
               {editorLanguages.map((value) => (
@@ -147,12 +135,24 @@ export default function CodeEditor({
             </select>
           </label>
         )}
-        {error ? (
-          <span role="alert">{error}</span>
-        ) : (
-          <span role="status">{status}</span>
-        )}
+        <span role="status">{connectionId ? status : "Read only"}</span>
       </div>
+      {error && connectionId && (
+        <div role="alert">
+          {error}{" "}
+          {editor && (
+            <>
+              <button onClick={() => setAttempt(attempt + 1)}>Retry</button>
+              {pending.list().length > 0 && (
+                <button className="secondary" onClick={restoreSavedCode}>
+                  Discard unconfirmed edits
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {discarded && <p role="alert">Unconfirmed edits were discarded.</p>}
       {warning && (
         <p className="language-warning" role="status">
           {warning}
