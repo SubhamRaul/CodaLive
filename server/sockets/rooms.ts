@@ -64,7 +64,8 @@ export function attachRooms(
         const allowed =
           canEdit() &&
           (await rooms.runEdit(id, member, async () => {
-            reply(rooms.editor.read(id));
+            const state = await rooms.editor.read(id);
+            reply(state.snapshot);
           }));
         if (!allowed) reply(null);
       } catch {
@@ -77,10 +78,10 @@ export function attachRooms(
       try {
         const accepted =
           canEdit() &&
-          (await rooms.runEdit(id, member, async () => {
-            rooms.editor.apply(id, update);
-            // The sender has already applied this edit locally.
-            socket.to(id).emit("editor:update", update);
+          (await rooms.runEdit(id, member, async (elapsedMs) => {
+            const saved = await rooms.editor.record(id, update, elapsedMs);
+            // A retry still gets a success reply, but peers already have the edit.
+            if (saved) socket.to(id).emit("editor:update", update);
           }));
         reply(accepted);
       } catch {

@@ -52,7 +52,7 @@ export default function CodeEditor({
       // Applying a received update also fires Yjs's update event.
       if (origin === socket || closed) return;
       pending++;
-      setStatus("Syncing...");
+      setStatus("Saving...");
       try {
         const accepted = await socket
           .timeout(10000)
@@ -62,7 +62,7 @@ export default function CodeEditor({
         fail();
       } finally {
         pending--;
-        if (!closed && !pending) setStatus("Synced");
+        if (!closed && !pending) setStatus("Saved");
       }
     }
 

@@ -1,6 +1,6 @@
 ﻿import type { RoomState } from "../../shared/sessions";
 import type { Collection } from "mongodb";
-import type { SessionRecord } from "../db/mongo";
+import type { EditRecord, SessionRecord } from "../db/mongo";
 import { hashInvite } from "./sessions";
 import { createEditor } from "./editor";
 
@@ -9,10 +9,11 @@ export type Participant = { ownerId: string } | { grant: string };
 
 export function createLifecycle(
   sessions: Collection<SessionRecord>,
+  edits: Collection<EditRecord>,
   now = Date.now,
 ) {
   const pending = new Map<string, Promise<void>>();
-  const editor = createEditor();
+  const editor = createEditor(edits);
   let broadcast = (_id: string, _state: RoomState) => {};
 
   // Each room waits for its previous operation. Other rooms can run independently.
@@ -45,9 +46,11 @@ export function createLifecycle(
   }
 
   async function finish(room: SessionRecord, endedAt: Date) {
+    // Save the actual editor text independently of the replacements used for replay.
+    const finalCode = (await editor.read(room._id)).text;
     const ended = await sessions.findOneAndUpdate(
       { _id: room._id, status: "live" },
-      { $set: { status: "ended", endedAt } },
+      { $set: { status: "ended", endedAt, finalCode } },
       { returnDocument: "after" },
     );
     if (ended) {
@@ -119,17 +122,29 @@ export function createLifecycle(
   function runEdit(
     id: string,
     participant: Participant,
-    save: () => Promise<void>,
+    save: (elapsedMs: number) => Promise<void>,
   ) {
     return inOrder(id, async () => {
       const room = await load(id, participant);
+      const time = now();
       if (
         room?.status !== "live" ||
+        !room.startedAt ||
         !room.deadline ||
-        now() >= room.deadline.getTime()
+        time >= room.deadline.getTime()
       )
         return false;
-      await save();
+      await save(time - room.startedAt.getTime());
+      return true;
+    });
+  }
+
+  function remove(ownerId: string, id: string) {
+    return inOrder(id, async () => {
+      const result = await sessions.deleteOne({ _id: id, ownerId });
+      if (!result.deletedCount) return false;
+      editor.clear(id);
+      await edits.deleteMany({ sessionId: id });
       return true;
     });
   }
@@ -153,6 +168,7 @@ export function createLifecycle(
     join,
     change,
     runEdit,
+    remove,
     expireDue,
     onChange(listener: typeof broadcast) {
       broadcast = listener;

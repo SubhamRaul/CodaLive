@@ -39,7 +39,7 @@ async function start() {
   await web.prepare();
 
   const db = database(MONGODB_URI);
-  const { users, challenges, sessions } = await db.connect();
+  const { users, challenges, sessions, edits } = await db.connect();
   const email = createEmailService();
   const auth = createAuthService(users, challenges, email.sendCode);
   const authenticationRoutes = authRoutes(auth, AUTH_SECRET);
@@ -59,7 +59,7 @@ async function start() {
     appUrl,
   );
   const authenticate = createAuthenticate(AUTH_SECRET, auth);
-  const rooms = createLifecycle(sessions);
+  const rooms = createLifecycle(sessions, edits);
   const interviewRoutes = sessionRoutes(sessionService, authenticate, rooms);
 
   const app = express();

@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { randomUUID, createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import * as Y from "yjs";
 import { io } from "socket.io-client";
 import assert from "node:assert/strict";
 
@@ -122,6 +123,42 @@ try {
         .emitWithAck("editor:update", new Uint8Array([255])),
       false,
     );
+    // Reject a real database insert in this disposable database only.
+    const edits = client.db().collection("edits");
+    const doc = new Y.Doc();
+    doc.getText("code").insert(0, "print(42)");
+    const update = Y.encodeStateAsUpdate(doc);
+    const send = () =>
+      candidate.timeout(5000).emitWithAck("editor:update", update);
+    const received = [];
+    owner.on("editor:update", (bytes) => received.push(bytes));
+    await client
+      .db()
+      .command({ collMod: "edits", validator: { sessionId: { $ne: id } } });
+    try {
+      assert.equal(await send(), false);
+      assert.equal(await edits.countDocuments({ sessionId: id }), 0);
+      const check = new Y.Doc();
+      Y.applyUpdate(
+        check,
+        await owner.timeout(5000).emitWithAck("editor:sync"),
+      );
+      assert.equal(check.getText("code").toString(), "");
+      assert.equal(received.length, 0);
+      check.destroy();
+    } finally {
+      await client.db().command({ collMod: "edits", validator: {} });
+    }
+
+    assert.equal(await send(), true);
+    const saved = await edits.findOne({ sessionId: id });
+    assert.equal(saved.sequence, 1);
+    assert.equal(saved.insertedText, "print(42)");
+    assert.equal(await send(), true);
+    assert.equal(await edits.countDocuments({ sessionId: id }), 1);
+    doc.destroy();
+
+    const ownerEnded = nextState(owner);
     const ended = nextState(candidate);
     const result = await fetch(url + "/api/sessions/" + id + "/end", {
       method: "POST",
@@ -129,6 +166,15 @@ try {
     });
     assert.equal(result.status, 200);
     assert.equal((await ended).status, "ended");
+    await ownerEnded;
+    assert.equal(received.length, 1);
+    const session = await client
+      .db()
+      .collection("sessions")
+      .findOne({ _id: id });
+    assert.equal(session.finalCode, "print(42)");
+    assert.equal(await send(), false);
+    console.log("Failed write, duplicate delivery and manual end passed");
     assert.equal(await owner.timeout(5000).emitWithAck("editor:sync"), null);
   } finally {
     owner.close();

@@ -7,6 +7,7 @@ import {
   sessionStatuses,
   type SessionDetails,
 } from "../../shared/sessions";
+import type { Lifecycle } from "../services/lifecycle";
 import type { SessionService } from "../services/sessions";
 
 const inviteParams = z.object({
@@ -63,7 +64,10 @@ const listSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
-export function createSessionController(sessions: SessionService) {
+export function createSessionController(
+  sessions: SessionService,
+  rooms: Lifecycle,
+) {
   async function create(req: Request, res: Response) {
     const input = newSessionSchema.parse(req.body);
     const session = await sessions.create(res.locals.user.id, input);
@@ -106,7 +110,7 @@ export function createSessionController(sessions: SessionService) {
   }
 
   async function remove(_req: Request, res: Response) {
-    const deleted = await sessions.remove(
+    const deleted = await rooms.remove(
       res.locals.user.id,
       res.locals.session.id,
     );

@@ -11,7 +11,7 @@ export function sessionRoutes(
   rooms: Lifecycle,
 ) {
   const router = Router();
-  const controller = createSessionController(sessions);
+  const controller = createSessionController(sessions, rooms);
   const checkOwner = requireSessionOwner(sessions);
 
   const emailLimit = rateLimit({
@@ -59,10 +59,7 @@ export function sessionRoutes(
       res.json({ data: state });
     });
   }
-  router.delete("/sessions/:id", checkOwner, async (req, res) => {
-    await controller.remove(req, res);
-    if (res.statusCode === 200) rooms.editor.clear(res.locals.session.id);
-  });
+  router.delete("/sessions/:id", checkOwner, controller.remove);
   router.get("/sessions", controller.list);
   router.get("/sessions/:id", checkOwner, controller.show);
   return router;

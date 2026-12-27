@@ -80,11 +80,6 @@ export function createSessionService(
     return status;
   }
 
-  async function remove(ownerId: string, id: string) {
-    const result = await sessions.deleteOne({ _id: id, ownerId });
-    return result.deletedCount === 1;
-  }
-
   async function create(ownerId: string, input: NewSession) {
     const id = randomUUID();
     const session: SessionRecord = {
@@ -191,5 +186,5 @@ export function createSessionService(
     return previewInvite(token, grant);
   }
 
-  return { create, list, findOwned, previewInvite, join, emailInvite, remove };
+  return { create, list, findOwned, previewInvite, join, emailInvite };
 }

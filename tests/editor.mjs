@@ -153,10 +153,30 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     for (const page of [guest, owner]) {
       await expect(page.locator(".language-warning")).toHaveCount(0);
     }
+    await guest.getByText("Saved", { exact: true }).waitFor();
+    await expect.poll(() => text(owner)).toBe("print(42)");
     owner.once("dialog", (dialog) => dialog.accept());
     await owner.getByRole("button", { name: "End interview" }).click();
     for (const page of [owner, guest])
       await page.locator(".code-surface").waitFor({ state: "detached" });
+
+    const ended = await db.collection("sessions").findOne({ _id: id });
+    expect(ended.finalCode).toBe("print(42)");
+    const history = await db
+      .collection("edits")
+      .find({ sessionId: id })
+      .sort({ sequence: 1 })
+      .toArray();
+    expect(history.length).toBe(sent);
+    let replay = "";
+    for (const edit of history) {
+      replay =
+        replay.slice(0, edit.offset) +
+        edit.insertedText +
+        replay.slice(edit.offset + edit.deleteCount);
+    }
+    expect(replay).toBe(ended.finalCode);
+    console.log("Two-tab recording matched final code");
 
     await owner.goto(url + "/?interview=new");
     await expect(owner.getByLabel("Programming language")).toHaveValue("");

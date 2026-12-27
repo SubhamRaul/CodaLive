@@ -3,7 +3,7 @@ import type {
   SessionStatus,
   InviteEmailStatus,
 } from "../../shared/sessions";
-import { MongoClient } from "mongodb";
+import { MongoClient, type Binary } from "mongodb";
 
 export type UserRecord = {
   _id: string;
@@ -39,8 +39,20 @@ export type SessionRecord = Omit<NewSession, "candidateEmail"> & {
   startedAt?: Date;
   deadline?: Date;
   endedAt?: Date;
+  finalCode?: string;
   createdAt: Date;
   inviteHash: string;
+};
+
+export type EditRecord = {
+  sessionId: string;
+  updateId: string;
+  sequence: number;
+  elapsedMs: number;
+  offset: number;
+  deleteCount: number;
+  insertedText: string;
+  update: Binary;
 };
 
 export function database(uri: string) {
@@ -71,7 +83,10 @@ export function database(uri: string) {
         _id: -1,
       });
       await sessions.createIndex({ inviteHash: 1 }, { unique: true });
-      return { users, challenges, sessions };
+      const edits = db.collection<EditRecord>("edits");
+      await edits.createIndex({ sessionId: 1, sequence: 1 }, { unique: true });
+      await edits.createIndex({ sessionId: 1, updateId: 1 }, { unique: true });
+      return { users, challenges, sessions, edits };
     },
     close: async () => client.close(),
   };
