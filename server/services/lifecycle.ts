@@ -2,6 +2,7 @@
 import type { Collection } from "mongodb";
 import type { SessionRecord } from "../db/mongo";
 import { hashInvite } from "./sessions";
+import { createEditor } from "./editor";
 
 export type Lifecycle = ReturnType<typeof createLifecycle>;
 export type Participant = { ownerId: string } | { grant: string };
@@ -11,6 +12,7 @@ export function createLifecycle(
   now = Date.now,
 ) {
   const pending = new Map<string, Promise<void>>();
+  const editor = createEditor();
   let broadcast = (_id: string, _state: RoomState) => {};
 
   // Each room waits for its previous operation. Other rooms can run independently.
@@ -48,7 +50,10 @@ export function createLifecycle(
       { $set: { status: "ended", endedAt } },
       { returnDocument: "after" },
     );
-    if (ended) broadcast(room._id, snapshot(ended));
+    if (ended) {
+      editor.clear(room._id);
+      broadcast(room._id, snapshot(ended));
+    }
     return ended;
   }
 
@@ -144,6 +149,7 @@ export function createLifecycle(
   }
 
   return {
+    editor,
     join,
     change,
     runEdit,

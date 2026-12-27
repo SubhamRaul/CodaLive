@@ -194,11 +194,15 @@ export default function InterviewDetails({ id }: { id: string }) {
       {data.status === "ended" ? (
         <p>This interview has ended.</p>
       ) : (
-        <Room key={id} id={id} role="owner" />
+        <Room key={id} id={id} role="owner" language={data.language} />
       )}
       <InvitationActions session={data} />
-      <h2>Problem statement</h2>
-      <p className="problem">{data.problemStatement}</p>
+      {data.status !== "live" && (
+        <>
+          <h2>Problem statement</h2>
+          <p className="problem">{data.problemStatement}</p>
+        </>
+      )}
       <DeleteInterview session={data} />
     </article>
   );

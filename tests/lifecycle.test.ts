@@ -8,7 +8,10 @@ import { createLifecycle } from "../server/services/lifecycle";
 import { hashInvite } from "../server/services/sessions";
 
 test("room permissions, manual end and delayed expiry", async (t) => {
-  const db = await MongoMemoryServer.create({ binary: { version: "8.3.16" } });
+  const db = await MongoMemoryServer.create({
+    binary: { version: "8.3.16" },
+    instance: { launchTimeout: 60000 },
+  });
   const client = new MongoClient(db.getUri());
   t.after(async () => {
     await client.close();

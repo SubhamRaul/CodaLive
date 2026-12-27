@@ -2,18 +2,21 @@ export const sessionStatuses = ["not_started", "live", "ended"] as const;
 export type SessionStatus = (typeof sessionStatuses)[number];
 
 // Use Monaco's language IDs in the API and store the same values in MongoDB.
-export const editorLanguages = ["javascript", "python", "java"] as const;
+export const editorLanguages = ["javascript", "python", "java", "c", "cpp", "typescript"] as const;
 export type EditorLanguage = (typeof editorLanguages)[number];
 
 export const languageLabels: Record<EditorLanguage, string> = {
   javascript: "JavaScript",
   python: "Python",
   java: "Java",
+  c: "C",
+  cpp: "C++",
+  typescript: "TypeScript",
 };
 
 export type NewSession = {
   candidateEmail: string;
-  language: EditorLanguage;
+  language: EditorLanguage | null;
   title: string;
   problemStatement: string;
   durationMinutes: number;

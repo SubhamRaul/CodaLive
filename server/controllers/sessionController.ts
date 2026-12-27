@@ -42,9 +42,12 @@ function setRoomGrant(res: Response, id: string, grant: string) {
 
 const newSessionSchema = z.strictObject({
   candidateEmail: z.string().trim().email().max(254).toLowerCase(),
-  language: z.enum(editorLanguages, {
-    error: "Select a supported programming language",
-  }),
+  language: z
+    .enum(editorLanguages, {
+      error: "Select a supported programming language",
+    })
+    .nullable()
+    .default(null),
   title: z.string().trim().min(1, "Enter a title").max(120),
   problemStatement: z
     .string()

@@ -101,9 +101,15 @@ function CandidateLobby({ token }: { token: string }) {
             )}
             {data.seat === "closed" && <p>This interview has ended.</p>}
             {data.seat === "joined" && (
-              <div className="lobby" role="status">
+              <div>
                 <h2>Welcome, {data.candidateName}</h2>
-                {data.roomId && <Room id={data.roomId} role="candidate" />}
+                {data.roomId && (
+                  <Room
+                    id={data.roomId}
+                    role="candidate"
+                    language={data.language}
+                  />
+                )}
               </div>
             )}
           </>

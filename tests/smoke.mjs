@@ -9,7 +9,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import { io } from "socket.io-client";
 import assert from "node:assert/strict";
 
-const db = await MongoMemoryServer.create({ binary: { version: "8.3.16" } });
+const db = await MongoMemoryServer.create({
+  binary: { version: "8.3.16" },
+  instance: { launchTimeout: 60000 },
+});
 const uri = db.getUri("smoke");
 const client = new MongoClient(uri);
 const port = "36471";
@@ -19,6 +22,9 @@ const app = spawn(process.execPath, ["build/server/main.js", "--production"], {
   env: {
     ...process.env,
     PORT: port,
+    APP_URL: url,
+    RESEND_API_KEY: "",
+    SMTP_HOST: "",
     MONGODB_URI: uri,
     AUTH_SECRET: secret,
   },
@@ -28,7 +34,7 @@ try {
   const collection = client.db().collection("probe");
   const { insertedId } = await collection.insertOne({ ok: true });
   assert.equal((await collection.findOne({ _id: insertedId }))?.ok, true);
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     if (app.exitCode !== null) throw Error("Server exited");
     if (await fetch(url + "/api/health").catch(() => null)) break;
     await delay(300);
@@ -45,14 +51,11 @@ try {
   const ownerId = randomUUID();
   const id = randomUUID();
   const token = randomBytes(32).toString("base64url");
-  await client
-    .db()
-    .collection("users")
-    .insertOne({
-      _id: ownerId,
-      email: "sample@example.com",
-      emailVerified: true,
-    });
+  await client.db().collection("users").insertOne({
+    _id: ownerId,
+    email: "sample@example.com",
+    emailVerified: true,
+  });
   await client
     .db()
     .collection("sessions")
@@ -105,10 +108,20 @@ try {
       await candidate.timeout(5000).emitWithAck("room:start"),
       false,
     );
+    assert.equal(
+      await candidate.timeout(5000).emitWithAck("editor:sync"),
+      null,
+    );
     const live = nextState(candidate);
     assert.equal(await owner.timeout(5000).emitWithAck("room:start"), true);
     assert.equal((await live).problemStatement, "Add two numbers");
     assert.equal(await candidate.timeout(5000).emitWithAck("room:end"), false);
+    assert.equal(
+      await candidate
+        .timeout(5000)
+        .emitWithAck("editor:update", new Uint8Array([255])),
+      false,
+    );
     const ended = nextState(candidate);
     const result = await fetch(url + "/api/sessions/" + id + "/end", {
       method: "POST",
@@ -116,10 +129,15 @@ try {
     });
     assert.equal(result.status, 200);
     assert.equal((await ended).status, "ended");
+    assert.equal(await owner.timeout(5000).emitWithAck("editor:sync"), null);
   } finally {
     owner.close();
     candidate.close();
     stranger.close();
+  }
+  if (process.argv.includes("--editor")) {
+    const { testEditor } = await import("./editor.mjs");
+    await testEditor(client.db(), url, ownerId, ownerCookie);
   }
   console.log("Production smoke passed");
 } finally {

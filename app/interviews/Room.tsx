@@ -1,12 +1,21 @@
 ﻿import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import type { RoomState } from "../../shared/sessions";
+import dynamic from "next/dynamic";
+import type { EditorLanguage, RoomState } from "../../shared/sessions";
+
+// Load Monaco and the browser's Yjs document only when the interview goes live.
+const CodeEditor = dynamic(() => import("./CodeEditor"), {
+  ssr: false,
+  loading: () => <p role="status">Loading editor...</p>,
+});
 
 export default function Room({
   id,
   role,
+  language,
 }: {
   id: string;
+  language: EditorLanguage | null;
   role: "owner" | "candidate";
 }) {
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -84,7 +93,7 @@ export default function Room({
             Time remaining {Math.floor(seconds / 60)}:
             {String(seconds % 60).padStart(2, "0")}
           </h2>
-          {role === "candidate" && (
+          {room.problemStatement && (
             <p className="problem">{room.problemStatement}</p>
           )}
         </>
@@ -99,6 +108,9 @@ export default function Room({
         >
           {live ? "End interview" : "Start interview"}
         </button>
+      )}
+      {live && seconds > 0 && (
+        <CodeEditor socket={socket} language={language} role={role} />
       )}
       {error && <p role="alert">{error}</p>}
     </div>

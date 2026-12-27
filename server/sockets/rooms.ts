@@ -35,8 +35,9 @@ export function attachRooms(
       return { ownerId };
     }
 
+    let participant;
     try {
-      const participant = await identify();
+      participant = await identify();
       if (!participant || !(await rooms.join(id, participant)))
         return socket.disconnect();
       await socket.join(id);
@@ -47,6 +48,45 @@ export function attachRooms(
     } catch {
       return socket.disconnect();
     }
+
+    // Use the authenticated connection, never a room ID supplied with an edit.
+    const member = participant;
+    function canEdit() {
+      return (
+        !member.ownerId ||
+        readUserId(cookies.session ?? "", secret) === member.ownerId
+      );
+    }
+
+    socket.on("editor:sync", async (reply) => {
+      if (typeof reply !== "function") return;
+      try {
+        const allowed =
+          canEdit() &&
+          (await rooms.runEdit(id, member, async () => {
+            reply(rooms.editor.read(id));
+          }));
+        if (!allowed) reply(null);
+      } catch {
+        reply(null);
+      }
+    });
+
+    socket.on("editor:update", async (update, reply) => {
+      if (typeof reply !== "function") return;
+      try {
+        const accepted =
+          canEdit() &&
+          (await rooms.runEdit(id, member, async () => {
+            rooms.editor.apply(id, update);
+            // The sender has already applied this edit locally.
+            socket.to(id).emit("editor:update", update);
+          }));
+        reply(accepted);
+      } catch {
+        reply(false);
+      }
+    });
 
     for (const action of ["start", "end"] as const) {
       socket.on("room:" + action, async (reply) => {

@@ -66,6 +66,7 @@ async function start() {
   // Render forwards requests through its proxy. Use the forwarded client IP for rate limits.
   if (process.env.RENDER === "true") app.set("trust proxy", 1);
   app.disable("x-powered-by");
+  app.use("/monaco/vs", express.static("node_modules/monaco-editor/min/vs"));
   app.use("/api", api(db.ping, authenticationRoutes, interviewRoutes));
   // Next.js handles page requests after Express handles the API.
   const handle = web.getRequestHandler();

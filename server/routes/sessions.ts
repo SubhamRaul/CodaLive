@@ -59,7 +59,10 @@ export function sessionRoutes(
       res.json({ data: state });
     });
   }
-  router.delete("/sessions/:id", checkOwner, controller.remove);
+  router.delete("/sessions/:id", checkOwner, async (req, res) => {
+    await controller.remove(req, res);
+    if (res.statusCode === 200) rooms.editor.clear(res.locals.session.id);
+  });
   router.get("/sessions", controller.list);
   router.get("/sessions/:id", checkOwner, controller.show);
   return router;

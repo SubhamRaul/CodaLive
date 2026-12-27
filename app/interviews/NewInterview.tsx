@@ -18,10 +18,6 @@ export default function NewInterview() {
     const language = editorLanguages.find(
       (value) => value === form.get("language"),
     );
-    if (!language) {
-      setError("Select a programming language.");
-      return;
-    }
     const durationMinutes = Number(form.get("durationMinutes"));
     if (!title || !problemStatement) {
       setError("Enter a title and a problem statement.");
@@ -34,7 +30,7 @@ export default function NewInterview() {
         candidateEmail,
         title,
         problemStatement,
-        language,
+        language: language ?? null,
         durationMinutes,
       });
       router.replace("/?interview=" + interview.id);
@@ -83,11 +79,9 @@ export default function NewInterview() {
         </label>
         <div className="interview-settings">
           <label>
-            Programming language
-            <select name="language" required defaultValue="">
-              <option value="" disabled>
-                Choose a language
-              </option>
+            Programming language (optional)
+            <select name="language" defaultValue="">
+              <option value="">Any language</option>
               {editorLanguages.map((language) => (
                 <option key={language} value={language}>
                   {languageLabels[language]}
