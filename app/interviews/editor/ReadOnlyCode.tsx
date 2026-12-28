@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { Editor, loader } from "@monaco-editor/react";
-import type { EditorLanguage } from "../../shared/sessions";
+import type { EditorLanguage } from "../../../shared/sessions";
 
 // A timer tick often leaves the text unchanged. Skip those Monaco updates.
 export default memo(function ReadOnlyCode({

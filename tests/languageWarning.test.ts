@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { languageWarning } from "../app/interviews/languageWarning";
+import { languageWarning } from "../app/interviews/editor/languageWarning";
 import {
   editorLanguages,
   languageLabels,

@@ -1,9 +1,10 @@
 import RoomPanel from "./RoomPanel";
-import { formatTime } from "./formatTime";
+import { formatTime } from "../common/formatTime";
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
-import { maxNoteLength, type Note } from "../../shared/notes";
-import { createNote, notesUrl, useSessionData } from "./api";
+import { maxNoteLength, type Note } from "../../../shared/notes";
+import { createNote, notesUrl } from "../common/api";
+import { useSessionData } from "../common/useSessionData";
 
 export type Draft = {
   text: string;

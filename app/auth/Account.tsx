@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { CodeXml, LogOut } from "lucide-react";
-import Dashboard from "./interviews/Dashboard";
+import Dashboard from "../interviews/dashboard/Dashboard";
 import GoogleButton from "./GoogleButton";
 
 type Mode = "login" | "signup" | "verify";

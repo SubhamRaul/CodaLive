@@ -1,0 +1,18 @@
+.delete-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.delete-interview {
+  border-top: 1px solid #394661;
+  margin-top: 32px;
+  padding-top: 20px;
+}
+.delete-interview p {
+  margin-top: 0;
+}
+.delete-actions {
+  justify-content: flex-end;
+  font-size: 14px;
+}

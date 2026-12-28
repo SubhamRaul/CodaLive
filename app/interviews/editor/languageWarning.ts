@@ -1,4 +1,4 @@
-import { languageLabels, type EditorLanguage } from "../../shared/sessions";
+import { languageLabels, type EditorLanguage } from "../../../shared/sessions";
 
 // Look for common statements at the beginning of a line.
 function detectLanguage(line: string): EditorLanguage | null {

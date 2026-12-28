@@ -1,0 +1,66 @@
+/* Authentication */
+main:has(.auth-card) {
+  max-width: 466px;
+  margin: clamp(12px, 6vh, 70px) auto;
+  padding: 16px;
+}
+main:has(.auth-card) .brand {
+  justify-content: center;
+}
+.auth-card {
+  margin: 24px auto;
+  padding: clamp(20px, 5vw, 32px);
+  box-shadow: 0 16px 48px #05081340;
+}
+.auth-card h1 {
+  font-size: 30px;
+  text-align: center;
+}
+.auth-card label {
+  color: #dbe3f7;
+  font-weight: 500;
+}
+.auth-card input {
+  font-weight: 400;
+  font-size: 16px;
+}
+.google-row {
+  text-align: center;
+  font-size: 14px;
+  min-height: 40px;
+}
+.google-row:empty {
+  min-height: 78px;
+}
+.google-row > div:first-of-type {
+  display: flex;
+  justify-content: center;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 22px 0;
+  font-size: 13px;
+  color: #b0bbd2;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  height: 1px;
+  background: #394661;
+  flex: 1;
+}
+.auth-switch {
+  text-align: center;
+  font-size: 14px;
+  color: #b0bbd2;
+  margin-top: 20px;
+}
+.auth-switch .link {
+  padding: 4px;
+}
+.auth-card p {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

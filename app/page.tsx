@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import Account from "./Account";
+import Account from "./auth/Account";
 import { io } from "socket.io-client";
 
 export default function Home() {

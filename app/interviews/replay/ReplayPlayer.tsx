@@ -1,46 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { LockKeyhole, Pause, Play, RotateCcw } from "lucide-react";
-import { frameAt, typingStarts, type Replay } from "../../shared/replay";
-import { languageLabels } from "../../shared/sessions";
-import { useSessionData } from "./api";
-import { formatTime } from "./formatTime";
-import ReadOnlyCode from "./ReadOnlyCode";
+import { frameAt, typingStarts, type Replay } from "../../../shared/replay";
+import { languageLabels } from "../../../shared/sessions";
+import { formatTime } from "../common/formatTime";
+import ReadOnlyCode from "../editor/ReadOnlyCode";
+import MarkerRow from "./MarkerRow";
 
-export default function ReplayScreen({
-  id,
-  summaryUrl,
-}: {
-  id: string;
-  summaryUrl: string;
-}) {
-  const { data, error, retry } = useSessionData<Replay>(
-    "/api/sessions/" + encodeURIComponent(id) + "/replay",
-  );
-
-  return (
-    <article className="detail replay">
-      <div className="title-row">
-        <span className="badge">Interview replay</span>
-        <Link href={summaryUrl}>View summary</Link>
-      </div>
-      {error ? (
-        <p role="alert">
-          {error}{" "}
-          <button className="link" onClick={retry}>
-            Retry
-          </button>
-        </p>
-      ) : data ? (
-        <ReplayPlayer replay={data} />
-      ) : (
-        <p role="status">Loading replay...</p>
-      )}
-    </article>
-  );
-}
-
-function ReplayPlayer({ replay }: { replay: Replay }) {
+export default function ReplayPlayer({ replay }: { replay: Replay }) {
   const [timeMs, setTimeMs] = useState(0);
   // null means paused. When playing, remember where and when playback began.
   const [start, setStart] = useState<{
@@ -216,38 +182,5 @@ function ReplayPlayer({ replay }: { replay: Replay }) {
         </aside>
       </div>
     </>
-  );
-}
-
-// Separate rows keep a note and a typing start clickable at the same time.
-function MarkerRow({
-  kind,
-  times,
-  duration,
-  seek,
-}: {
-  kind: "typing" | "note";
-  times: number[];
-  duration: number;
-  seek: (position: number) => void;
-}) {
-  const label =
-    kind === "typing" ? "Candidate started typing" : "Interviewer note";
-  return (
-    <div className={"marker-row " + kind}>
-      {times.map((time, index) => {
-        const percent = duration === 0 ? 0 : (time / duration) * 100;
-        const description = label + " at " + formatTime(time);
-        return (
-          <button
-            key={index}
-            style={{ left: percent + "%" }}
-            title={description}
-            aria-label={description}
-            onClick={() => seek(time)}
-          />
-        );
-      })}
-    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { editorLanguages, languageLabels } from "../../shared/sessions";
-import { createInterview } from "./api";
+import { editorLanguages, languageLabels } from "../../../shared/sessions";
+import { createInterview } from "../common/api";
 
 export default function NewInterview() {
   const router = useRouter();

@@ -14,9 +14,9 @@ import {
   sessionStatuses,
   type SessionStatus,
   type SessionList,
-} from "../../shared/sessions";
-import Status, { labels } from "./Status";
-import { useSessionData } from "./api";
+} from "../../../shared/sessions";
+import Status, { labels } from "../common/Status";
+import { useSessionData } from "../common/useSessionData";
 
 type Props = { query: URLSearchParams; status?: SessionStatus };
 

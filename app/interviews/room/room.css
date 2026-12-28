@@ -1,0 +1,199 @@
+.room-toolbar,
+.participants,
+.room-invites,
+.participants span,
+.room-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.room-toolbar,
+.participants,
+.room-invites,
+.room-controls {
+  flex-wrap: wrap;
+}
+.room-toolbar,
+.room-controls {
+  justify-content: space-between;
+}
+.room-toolbar {
+  font-size: 14px;
+  color: #dbe3f7;
+  gap: 16px;
+}
+.participants {
+  gap: 12px 22px;
+}
+.participants span {
+  min-width: 0;
+  gap: 8px;
+}
+.participant::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #87e8c5;
+  flex-shrink: 0;
+}
+.participant.waiting {
+  color: #b0bbd2;
+}
+.participant.waiting::before {
+  background: #8190aa;
+}
+.room-invites button {
+  padding: 10px 14px;
+}
+.room-controls button {
+  margin-left: auto;
+}
+.lobby .room-controls h2 {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby {
+  margin: 24px 0;
+  padding: 18px 20px;
+  border: 1px solid #355e59;
+  border-radius: 12px;
+  background: #142d30;
+  overflow-wrap: anywhere;
+}
+.lobby h2 {
+  color: #87e8c5;
+  margin: 0 0 8px;
+}
+.lobby p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* The owner sees notes alongside the live editor and the final code. */
+main:has(.private-notes) {
+  max-width: 1320px;
+}
+.editor-layout:has(.private-notes) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+}
+.private-notes {
+  min-width: 0;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid #49546a;
+  border-radius: 10px;
+  background: #191f31;
+  font-size: 14px;
+}
+.private-notes h3,
+.note-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+}
+.note-hint {
+  justify-content: space-between;
+  margin: 6px 0 12px;
+  color: #b0bbd2;
+  font-size: 12px;
+}
+.private-notes form {
+  margin: 16px 0;
+}
+.private-notes ol {
+  max-height: 36vh;
+  overflow-y: auto;
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+.private-notes li {
+  border-top: 1px solid #313a50;
+  padding: 12px 0;
+}
+.private-notes time {
+  font-variant-numeric: tabular-nums;
+  color: #87e8c5;
+}
+.private-notes li p {
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+  color: #edf1fa;
+}
+@media (max-width: 960px) {
+  .editor-layout:has(.private-notes) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* The interviewer's room keeps the editor mounted beside one switching panel. */
+.lobby .editor-layout:has(.room-panel) {
+  grid-template-columns: minmax(320px, 32%) minmax(0, 1fr);
+}
+.room-panel {
+  padding: 0;
+  overflow: hidden;
+}
+.room-tabs {
+  display: flex;
+  gap: 18px;
+  padding-inline: 16px;
+  border-bottom: 1px solid #394661;
+}
+.room-tabs button {
+  background: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: #b0bbd2;
+  padding: 15px 0;
+  gap: 6px;
+}
+.room-tabs button[aria-selected="true"] {
+  border-color: #87e8c5;
+  color: #87e8c5;
+}
+.room-tabs span {
+  background: #303951;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.room-panel [role="tabpanel"] {
+  padding: 18px;
+  overflow-y: auto;
+  max-height: clamp(280px, 46vh, 610px);
+}
+.room-panel h3 {
+  font-size: 19px;
+  margin-bottom: 14px;
+}
+.room-panel .problem {
+  line-height: 1.7;
+}
+.room-panel ol {
+  max-height: none;
+}
+.editor-waiting {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 6px;
+  min-height: 320px;
+  padding: 16px;
+}
+@media (max-width: 960px) {
+  .lobby .editor-layout:has(.room-panel) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .room-tabs {
+    flex-wrap: wrap;
+    column-gap: 12px;
+    row-gap: 0;
+  }
+}

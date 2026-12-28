@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import ReadOnlyCode from "./ReadOnlyCode";
-import type { EditorLanguage } from "../../shared/sessions";
-import { pendingEdits } from "./pendingEdits";
+import ReadOnlyCode from "../editor/ReadOnlyCode";
+import type { EditorLanguage } from "../../../shared/sessions";
+import { pendingEdits } from "../editor/pendingEdits";
 
 export default function FinalCode({
   id,

@@ -1,4 +1,4 @@
-import type { SessionStatus } from "../../shared/sessions";
+import type { SessionStatus } from "../../../shared/sessions";
 export const labels = {
   not_started: "Not started",
   live: "Live",

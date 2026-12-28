@@ -1,10 +1,10 @@
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { sessionStatuses } from "../../shared/sessions";
+import { sessionStatuses } from "../../../shared/sessions";
 import NewInterview from "./NewInterview";
-import InterviewDetails from "./InterviewDetails";
-import ReplayScreen from "./ReplayScreen";
+import InterviewDetails from "../InterviewDetails";
+import ReplayScreen from "../replay/ReplayScreen";
 import InterviewList from "./InterviewList";
 
 export default function Dashboard() {

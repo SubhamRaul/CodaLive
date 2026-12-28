@@ -6,7 +6,7 @@ import {
   editorLanguages,
   languageLabels,
   type EditorLanguage,
-} from "../../shared/sessions";
+} from "../../../shared/sessions";
 import { languageWarning } from "./languageWarning";
 import { pendingEdits } from "./pendingEdits";
 import { syncEditor } from "./syncEditor";

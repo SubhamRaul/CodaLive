@@ -1,10 +1,10 @@
 ﻿import { useEffect, useState, type ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
 import dynamic from "next/dynamic";
-import type { EditorLanguage, RoomState } from "../../shared/sessions";
+import type { EditorLanguage, RoomState } from "../../../shared/sessions";
 
 // Load Monaco and the browser's Yjs document only when the interview goes live.
-const CodeEditor = dynamic(() => import("./CodeEditor"), {
+const CodeEditor = dynamic(() => import("../editor/CodeEditor"), {
   ssr: false,
   loading: () => <p role="status">Loading editor...</p>,
 });
