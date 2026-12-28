@@ -113,6 +113,16 @@ try {
       await candidate.timeout(5000).emitWithAck("editor:sync"),
       null,
     );
+    const notesUrl = url + "/api/sessions/" + id + "/notes";
+    const input = { requestId: randomUUID(), text: "  Private observation  " };
+    function postNote(cookie, body = input) {
+      return fetch(notesUrl, {
+        method: "POST",
+        headers: { cookie, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+    assert.equal((await postNote(ownerCookie)).status, 409);
     const live = nextState(candidate);
     assert.equal(await owner.timeout(5000).emitWithAck("room:start"), true);
     assert.equal((await live).problemStatement, "Add two numbers");
@@ -123,6 +133,46 @@ try {
         .emitWithAck("editor:update", new Uint8Array([255])),
       false,
     );
+    for (const invalid of [
+      { ...input, text: " " },
+      { ...input, text: "a".repeat(2001) },
+      { ...input, requestId: "invalid" },
+      { ...input, elapsedMs: 12345 },
+    ]) {
+      assert.equal((await postNote(ownerCookie, invalid)).status, 400);
+    }
+    const created = await postNote(ownerCookie);
+    assert.equal(created.status, 201);
+    const note = (await created.json()).data;
+    assert.equal(note.text, input.text.trim());
+    assert.equal((await postNote(ownerCookie)).status, 200);
+    assert.equal(
+      (await postNote(ownerCookie, { ...input, text: "changed" })).status,
+      409,
+    );
+
+    const otherId = randomUUID();
+    await client.db().collection("users").insertOne({
+      _id: otherId,
+      email: "other@example.com",
+      emailVerified: true,
+    });
+    const otherCookie = "session=" + jwt.sign({ sub: otherId }, secret);
+    for (const [cookie, expected] of [
+      [grant.split(";")[0], 401],
+      [otherCookie, 404],
+    ]) {
+      const response = await fetch(notesUrl, { headers: { cookie } });
+      assert.equal(response.status, expected);
+      assert.equal((await response.text()).includes(note.text), false);
+      assert.equal((await postNote(cookie)).status, expected);
+    }
+    const detail = await fetch(url + "/api/sessions/" + id, {
+      headers: { cookie: ownerCookie },
+    });
+    assert.equal((await detail.text()).includes(note.text), false);
+    console.log("Note validation and owner-only access passed");
+
     // Reject a real database insert in this disposable database only.
     const edits = client.db().collection("edits");
     const doc = new Y.Doc();
@@ -173,6 +223,14 @@ try {
       .collection("sessions")
       .findOne({ _id: id });
     assert.equal(session.finalCode, "print(42)");
+    const listed = await fetch(notesUrl, { headers: { cookie: ownerCookie } });
+    assert.equal(listed.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual((await listed.json()).data, [note]);
+    assert.equal(
+      (await postNote(ownerCookie, { ...input, requestId: randomUUID() }))
+        .status,
+      409,
+    );
     const candidateCookie = joined.headers
       .getSetCookie()
       .find((value) => value.startsWith("candidateGrant="))
@@ -184,6 +242,7 @@ try {
       return (await response.json()).data;
     }
     const authorized = await preview(candidateCookie);
+    assert.equal(JSON.stringify(authorized).includes(note.text), false);
     assert.equal(authorized.finalCode, "print(42)");
     assert.equal(authorized.seat, "closed");
     assert.equal(authorized.candidateName, null);

@@ -1,6 +1,7 @@
 import type { Lifecycle } from "../services/lifecycle";
 import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
+import { createNoteController } from "../controllers/noteController";
 import { createSessionController } from "../controllers/sessionController";
 import { requireSessionOwner } from "../middlewares/requireSessionOwner";
 import type { SessionService } from "../services/sessions";
@@ -12,6 +13,7 @@ export function sessionRoutes(
 ) {
   const router = Router();
   const controller = createSessionController(sessions, rooms);
+  const notes = createNoteController(rooms);
   const checkOwner = requireSessionOwner(sessions);
 
   const emailLimit = rateLimit({
@@ -31,6 +33,8 @@ export function sessionRoutes(
 
   router.use("/sessions", authenticate);
 
+  router.get("/sessions/:id/notes", checkOwner, notes.list);
+  router.post("/sessions/:id/notes", checkOwner, notes.create);
   router.post("/sessions", emailLimit, controller.create);
   router.post(
     "/sessions/:id/resend",

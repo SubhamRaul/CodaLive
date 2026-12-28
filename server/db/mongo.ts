@@ -44,6 +44,15 @@ export type SessionRecord = Omit<NewSession, "candidateEmail"> & {
   inviteHash: string;
 };
 
+export type NoteRecord = {
+  sessionId: string;
+  ownerId: string;
+  requestId: string;
+  text: string;
+  elapsedMs: number;
+  createdAt: Date;
+};
+
 export type EditRecord = {
   sessionId: string;
   updateId: string;
@@ -86,7 +95,11 @@ export function database(uri: string) {
       const edits = db.collection<EditRecord>("edits");
       await edits.createIndex({ sessionId: 1, sequence: 1 }, { unique: true });
       await edits.createIndex({ sessionId: 1, updateId: 1 }, { unique: true });
-      return { users, challenges, sessions, edits };
+
+      const notes = db.collection<NoteRecord>("notes");
+      await notes.createIndex({ sessionId: 1, elapsedMs: 1, _id: 1 });
+      await notes.createIndex({ sessionId: 1, requestId: 1 }, { unique: true });
+      return { users, challenges, sessions, edits, notes };
     },
     close: async () => client.close(),
   };

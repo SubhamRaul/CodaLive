@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { Check, Clock3, Copy, Mail, Trash2 } from "lucide-react";
 import { languageLabels, type SessionDetails } from "../../shared/sessions";
 import FinalCode from "./FinalCode";
+import PrivateNotes, { type Draft } from "./PrivateNotes";
 import Room from "./Room";
 import Status from "./Status";
 import { useSessionData, resendInvitation, deleteInterview } from "./api";
@@ -156,6 +157,8 @@ function DeleteInterview({ session }: { session: SessionDetails }) {
 }
 
 export default function InterviewDetails({ id }: { id: string }) {
+  // Keep the draft when the live room is replaced by the final code.
+  const [draft, setDraft] = useState<Draft>({ text: "" });
   const { data, error, retry } = useSessionData<SessionDetails>(
     "/api/sessions/" + encodeURIComponent(id),
     5000,
@@ -170,6 +173,14 @@ export default function InterviewDetails({ id }: { id: string }) {
       </p>
     );
   if (!data) return <p role="status">Loading interview...</p>;
+  const notes = (
+    <PrivateNotes
+      id={id}
+      ended={data.status === "ended"}
+      draft={draft}
+      setDraft={setDraft}
+    />
+  );
 
   return (
     <article className="detail">
@@ -193,12 +204,15 @@ export default function InterviewDetails({ id }: { id: string }) {
         </div>
       )}
       {data.status === "ended" ? (
-        <FinalCode
-          id={id}
-          role="owner"
-          code={data.finalCode}
-          language={data.language}
-        />
+        <div className="editor-layout">
+          <FinalCode
+            id={id}
+            role="owner"
+            code={data.finalCode}
+            language={data.language}
+          />
+          {notes}
+        </div>
       ) : (
         <Room
           key={id}
@@ -206,7 +220,9 @@ export default function InterviewDetails({ id }: { id: string }) {
           role="owner"
           language={data.language}
           onEnded={retry}
-        />
+        >
+          {notes}
+        </Room>
       )}
       <InvitationActions session={data} />
       {data.status !== "live" && (

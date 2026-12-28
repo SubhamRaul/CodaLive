@@ -30,7 +30,7 @@ test("record in order, recover after restart and rebuild final text at expiry", 
     await db.close();
     await mongo.stop();
   });
-  const { sessions, edits } = await db.connect();
+  const { sessions, edits, notes } = await db.connect();
   const id = randomUUID();
   const ownerId = randomUUID();
   await sessions.insertOne({
@@ -45,7 +45,7 @@ test("record in order, recover after restart and rebuild final text at expiry", 
     status: "not_started",
   });
   let time = 1000;
-  const rooms = createLifecycle(sessions, edits, () => time);
+  const rooms = createLifecycle(sessions, edits, notes, () => time);
   await rooms.change(id, ownerId, "start");
 
   const doc = new Y.Doc();
@@ -72,7 +72,7 @@ test("record in order, recover after restart and rebuild final text at expiry", 
   );
   assert.deepEqual(results, [true, true, true, false]);
 
-  const restarted = createLifecycle(sessions, edits, () => time);
+  const restarted = createLifecycle(sessions, edits, notes, () => time);
   assert.equal((await restarted.editor.read(id)).text, code.toString());
   time += 100;
   code.insert(2, "\nDone");

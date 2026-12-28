@@ -1,6 +1,8 @@
 ﻿import type { RoomState } from "../../shared/sessions";
 import type { Collection } from "mongodb";
-import type { EditRecord, SessionRecord } from "../db/mongo";
+import type { NewNote } from "../../shared/notes";
+import { createNoteService } from "./notes";
+import type { EditRecord, NoteRecord, SessionRecord } from "../db/mongo";
 import { hashInvite } from "./sessions";
 import { createEditor } from "./editor";
 
@@ -10,10 +12,12 @@ export type Participant = { ownerId: string } | { grant: string };
 export function createLifecycle(
   sessions: Collection<SessionRecord>,
   edits: Collection<EditRecord>,
+  noteRecords: Collection<NoteRecord>,
   now = Date.now,
 ) {
   const pending = new Map<string, Promise<void>>();
   const editor = createEditor(edits);
+  const notes = createNoteService(noteRecords);
   let broadcast = (_id: string, _state: RoomState) => {};
 
   // Each room waits for its previous operation. Other rooms can run independently.
@@ -71,6 +75,7 @@ export function createLifecycle(
     return room;
   }
 
+  // finds room by id and access of perticepent and checks is the room is live or not
   async function load(id: string, participant: Participant) {
     const access =
       "ownerId" in participant
@@ -119,6 +124,21 @@ export function createLifecycle(
     });
   }
 
+  function liveTime(room: SessionRecord | null) {
+    const time = now();
+    if (
+      room?.status !== "live" ||
+      !room.startedAt ||
+      !room.deadline ||
+      time >= room.deadline.getTime()
+    )
+      return null;
+    return {
+      elapsedMs: time - room.startedAt.getTime(),
+      createdAt: new Date(time),
+    };
+  }
+
   function runEdit(
     id: string,
     participant: Participant,
@@ -126,16 +146,39 @@ export function createLifecycle(
   ) {
     return inOrder(id, async () => {
       const room = await load(id, participant);
-      const time = now();
-      if (
-        room?.status !== "live" ||
-        !room.startedAt ||
-        !room.deadline ||
-        time >= room.deadline.getTime()
-      )
-        return false;
-      await save(time - room.startedAt.getTime());
+      const timing = liveTime(room);
+      if (!timing) return false;
+      await save(timing.elapsedMs);
       return true;
+    });
+  }
+
+  function addNote(id: string, ownerId: string, input: NewNote) {
+    return inOrder(id, async () => {
+      const room = await load(id, { ownerId });
+      if (!room) return { kind: "missing" } as const;
+
+      // A saved note can be retried even if the interview ended before the reply arrived.
+      const previous = await notes.findByRequestId(
+        id,
+        ownerId,
+        input.requestId,
+      );
+      if (previous) {
+        if (previous.text !== input.text) return { kind: "conflict" } as const;
+        return { kind: "existing", note: previous } as const;
+      }
+
+      const timing = liveTime(room);
+      if (!timing) return { kind: "closed" } as const;
+      const note = await notes.create({
+        sessionId: id,
+        ownerId,
+        requestId: input.requestId,
+        text: input.text,
+        ...timing,
+      });
+      return { kind: "created", note } as const;
     });
   }
 
@@ -145,6 +188,7 @@ export function createLifecycle(
       if (!result.deletedCount) return false;
       editor.clear(id);
       await edits.deleteMany({ sessionId: id });
+      await notes.removeBySession(id, ownerId);
       return true;
     });
   }
@@ -168,6 +212,8 @@ export function createLifecycle(
     join,
     change,
     runEdit,
+    addNote,
+    listNotes: notes.list,
     remove,
     expireDue,
     onChange(listener: typeof broadcast) {

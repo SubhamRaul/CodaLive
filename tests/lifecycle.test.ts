@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import { MongoClient } from "mongodb";
-import type { EditRecord, SessionRecord } from "../server/db/mongo";
+import type { EditRecord, NoteRecord, SessionRecord } from "../server/db/mongo";
 import { createLifecycle } from "../server/services/lifecycle";
 import { hashInvite } from "../server/services/sessions";
 
@@ -20,7 +20,8 @@ test("room permissions, manual end and delayed expiry", async (t) => {
   const sessions = client.db().collection<SessionRecord>("sessions");
   let time = 1000;
   const edits = client.db().collection<EditRecord>("edits");
-  const rooms = createLifecycle(sessions, edits, () => time);
+  const notes = client.db().collection<NoteRecord>("notes");
+  const rooms = createLifecycle(sessions, edits, notes, () => time);
   const ownerId = randomUUID();
   const candidate = { grant: "candidate" };
   async function createRoom() {

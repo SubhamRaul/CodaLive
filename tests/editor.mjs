@@ -32,6 +32,19 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
       .addCookies([
         { name: "session", value: ownerCookie.slice("session=".length), url },
       ]);
+    const marker = "PRIVATE-" + randomUUID();
+    const guestResponses = [];
+    const guestFrames = [];
+    guest.on("response", (response) => {
+      if (
+        response.ok() &&
+        (response.url().includes("/api/") ||
+          response.request().resourceType() === "document")
+      ) {
+        // Navigation and the offline tests can interrupt response bodies.
+        guestResponses.push(response.text().catch(() => null));
+      }
+    });
     let pauseSync = false;
     let releaseSync;
     let loseGuestAck = false;
@@ -60,6 +73,7 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
           server.send(message);
         });
         server.onMessage((message) => {
+          if (page === guest) guestFrames.push(message.toString());
           if (typeof message === "string" && message.includes("editor:update"))
             received++;
           if (page === guest && loseGuestAck) return;
@@ -77,6 +91,39 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await owner.getByRole("button", { name: "Start interview" }).click();
     for (const page of [owner, guest])
       await page.getByText("Synced", { exact: true }).waitFor();
+
+    const draft = owner.getByLabel("New private note");
+    const savedNotes = owner.locator(".private-notes li");
+    const notePath = "/api/sessions/" + id + "/notes";
+    // Store the note on the server, then simulate losing its HTTP response.
+    await owner.route(
+      "**" + notePath,
+      async (route) => {
+        const response = await route.fetch();
+        expect(response.status()).toBe(201);
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await draft.fill(marker);
+    await owner.getByRole("button", { name: "Save note" }).click();
+    const retry = owner.getByRole("button", { name: "Retry save" });
+    await expect(retry).toBeVisible();
+    await expect(draft).toHaveValue(marker);
+    await retry.click();
+    await expect(savedNotes).toHaveCount(1);
+    await expect(savedNotes.first()).toContainText(marker);
+    await expect(savedNotes.first().locator("time")).toHaveText(/^\d+:\d{2}$/);
+    await expect(draft).toHaveValue("");
+    await draft.fill("Second observation");
+    await draft.press("Control+Enter");
+    await expect(savedNotes).toHaveCount(2);
+    expect(await db.collection("notes").countDocuments({ sessionId: id })).toBe(
+      2,
+    );
+    await expect(guest.locator(".private-notes")).toHaveCount(0);
+    expect(await guest.content()).not.toContain(marker);
+    console.log("Lost note response, retry and keyboard save passed");
 
     function text(page) {
       return page.evaluate(() =>
@@ -261,7 +308,13 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await Promise.all([reconnect(owner), reconnect(guest)]);
     expect(await text(guest)).toBe("print(45) # saved");
     expect(await text(owner)).toBe(await text(guest));
+    await expect(savedNotes).toHaveCount(2);
+    await expect(savedNotes.first()).toContainText(marker);
     console.log("Refresh and simultaneous reconnection passed");
+    await draft.fill("Unsent observation");
+    await owner.route("**" + notePath, (route) => route.abort(), { times: 1 });
+    await owner.getByRole("button", { name: "Save note" }).click();
+    await expect(retry).toBeVisible();
 
     dropGuestEdits = true;
     await edit(guest, 7, 9, "99");
@@ -271,11 +324,30 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     owner.once("dialog", (dialog) => dialog.accept());
     await owner.getByRole("button", { name: "End interview" }).click();
     await finalCode(owner, "print(45) # saved");
+    await expect(savedNotes).toHaveCount(2);
+    await expect(savedNotes.first()).toContainText(marker);
+    await expect(draft).toHaveCount(0);
+    await expect(owner.getByLabel("Unconfirmed draft")).toHaveValue(
+      "Unsent observation",
+    );
     await guest.context().setOffline(false);
     await finalCode(guest, "print(45) # saved");
     await expect(guest.getByText(/Some edits were unconfirmed/)).toBeVisible();
     await guest.reload();
     await finalCode(guest, "print(45) # saved");
+
+    const responses = (await Promise.all(guestResponses)).filter(Boolean);
+    expect(responses.some((body) => body.includes("finalCode"))).toBe(true);
+    expect(guestFrames.some((frame) => frame.includes("editor:update"))).toBe(
+      true,
+    );
+    expect(responses.join("")).not.toContain(marker);
+    expect(guestFrames.join("")).not.toContain(marker);
+    expect(await guest.content()).not.toContain(marker);
+    await expect(guest.locator(".private-notes")).toHaveCount(0);
+    console.log(
+      "Private note absent from candidate HTML, HTTP responses and socket frames",
+    );
 
     const ended = await db.collection("sessions").findOne({ _id: id });
     expect(ended.finalCode).toBe("print(45) # saved");

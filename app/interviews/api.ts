@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { NewNote, Note } from "../../shared/notes";
 import type {
   Invitation,
   NewSession,
@@ -43,6 +44,18 @@ export function joinInterview(token: string, name: string) {
 
 export function createInterview(input: NewSession) {
   return request<SessionDetails>("/api/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function notesUrl(id: string) {
+  return "/api/sessions/" + encodeURIComponent(id) + "/notes";
+}
+
+export function createNote(id: string, input: NewNote) {
+  return request<Note>(notesUrl(id), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),

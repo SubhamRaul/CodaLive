@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useState, type ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
 import dynamic from "next/dynamic";
 import type { EditorLanguage, RoomState } from "../../shared/sessions";
@@ -14,7 +14,9 @@ export default function Room({
   role,
   language,
   onEnded,
+  children,
 }: {
+  children?: ReactNode;
   id: string;
   onEnded: () => void;
   language: EditorLanguage | null;
@@ -135,13 +137,16 @@ export default function Room({
         </button>
       )}
       {live && (
-        <CodeEditor
-          id={id}
-          socket={socket}
-          connectionId={seconds > 0 ? connectionId : undefined}
-          language={language}
-          role={role}
-        />
+        <div className="editor-layout">
+          <CodeEditor
+            id={id}
+            socket={socket}
+            connectionId={seconds > 0 ? connectionId : undefined}
+            language={language}
+            role={role}
+          />
+          {children}
+        </div>
       )}
     </div>
   );
