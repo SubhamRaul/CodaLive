@@ -79,7 +79,13 @@ export function attachRooms(
         const accepted =
           canEdit() &&
           (await rooms.runEdit(id, member, async (elapsedMs) => {
-            const saved = await rooms.editor.record(id, update, elapsedMs);
+            const author = "grant" in member ? "candidate" : "owner";
+            const saved = await rooms.editor.record(
+              id,
+              update,
+              elapsedMs,
+              author,
+            );
             // A retry still gets a success reply, but peers already have the edit.
             if (saved) socket.to(id).emit("editor:update", update);
           }));

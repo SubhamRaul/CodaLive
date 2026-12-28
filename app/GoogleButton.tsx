@@ -1,5 +1,5 @@
 import Script from "next/script";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type GoogleIdentity = {
   initialize(options: {
@@ -8,7 +8,7 @@ type GoogleIdentity = {
   }): void;
   renderButton(
     element: HTMLElement,
-    options: { theme: string; size: string; width: number },
+    options: { theme: string; size: string; width: number; text: string },
   ): void;
 };
 declare global {
@@ -25,33 +25,52 @@ export default function GoogleButton({
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
-  function showButton() {
+  const [ready, setReady] = useState(false);
+  const callback = useRef(onCredential);
+  useEffect(() => {
+    callback.current = onCredential;
+  }, [onCredential]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const element = container.current;
     const google = window.google?.accounts.id;
-    if (!clientId || !google || !container.current) {
+    if (!clientId || !google || !element) {
       setFailed(true);
       return;
     }
     google.initialize({
       client_id: clientId,
-      callback: ({ credential }) => onCredential(credential),
+      callback: ({ credential }) => callback.current(credential),
     });
-    container.current.replaceChildren();
-    google.renderButton(container.current, {
-      theme: "outline",
-      size: "large",
-      width: 320,
+    // Google renders an iframe. Match its width to the email fields on resize.
+    let lastWidth = 0;
+    const observer = new ResizeObserver(() => {
+      const width = Math.min(element.clientWidth, 400);
+      if (!width || width === lastWidth) return;
+      lastWidth = width;
+      element.replaceChildren();
+      google.renderButton(element, {
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        width,
+      });
     });
-  }
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ready, clientId]);
   if (!clientId || failed)
     return <p>Google sign-in is unavailable. Use email to continue.</p>;
   return (
     <>
       <Script
         src="https://accounts.google.com/gsi/client"
-        onReady={showButton}
+        onReady={() => setReady(true)}
         onError={() => setFailed(true)}
       />
       <div ref={container} />
+      <div className="auth-divider">or continue with email</div>
     </>
   );
 }

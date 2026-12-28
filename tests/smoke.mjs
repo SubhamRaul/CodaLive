@@ -278,6 +278,7 @@ try {
       {
         sequence: 1,
         elapsedMs: saved.elapsedMs,
+        author: "candidate",
         offset: 0,
         deleteCount: 0,
         insertedText: "print(42)",

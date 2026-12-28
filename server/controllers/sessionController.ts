@@ -59,6 +59,9 @@ const newSessionSchema = z.strictObject({
 });
 
 const listSchema = z.strictObject({
+  email: z.string().trim().max(254).optional(),
+  createdFrom: z.iso.datetime().optional(),
+  createdBefore: z.iso.datetime().optional(),
   status: z.enum(sessionStatuses).optional(),
   page: z.coerce.number().int().min(1).max(1000000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
@@ -75,8 +78,9 @@ export function createSessionController(
   }
 
   async function list(req: Request, res: Response) {
-    const { status, page, limit } = listSchema.parse(req.query);
-    const result = await sessions.list(res.locals.user.id, status, page, limit);
+    const filters = listSchema.parse(req.query);
+    const result = await sessions.list(res.locals.user.id, filters);
+    res.set("Cache-Control", "private, no-store");
     res.json({ data: result });
   }
 

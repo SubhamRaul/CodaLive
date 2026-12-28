@@ -1,5 +1,7 @@
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
+  Search,
   Plus,
   Play,
   FileCode2,
@@ -18,10 +20,48 @@ import { useSessionData } from "./api";
 
 type Props = { query: URLSearchParams; status?: SessionStatus };
 
+function listUrl(query: URLSearchParams) {
+  const filters = new URLSearchParams(query);
+  const day = filters.get("created");
+  if (day) {
+    // Match the local calendar day shown in the Created column.
+    const start = new Date(day + "T00:00:00");
+    if (Number.isFinite(start.getTime())) {
+      const next = new Date(start);
+      next.setDate(start.getDate() + 1);
+      filters.set("createdFrom", start.toISOString());
+      filters.set("createdBefore", next.toISOString());
+      filters.delete("created");
+    }
+  }
+  return "/api/sessions?" + filters;
+}
+
 export default function InterviewList({ query, status }: Props) {
-  const { data, error, retry } = useSessionData<SessionList>(
-    "/api/sessions?" + query,
-  );
+  const router = useRouter();
+  const { data, error, retry } = useSessionData<SessionList>(listUrl(query));
+  const email = query.get("email") ?? "";
+  const created = query.get("created") ?? "";
+  const filtered = email || created;
+
+  function statusLink(value?: SessionStatus) {
+    const next = new URLSearchParams(query);
+    next.delete("page");
+    if (value) next.set("status", value);
+    else next.delete("status");
+    return next.size ? "/?" + next : "/";
+  }
+
+  function search(form: HTMLFormElement) {
+    const values = new FormData(form);
+    const next = new URLSearchParams();
+    const address = String(values.get("email")).trim();
+    const day = String(values.get("created"));
+    if (status) next.set("status", status);
+    if (address) next.set("email", address);
+    if (day) next.set("created", day);
+    router.push(next.size ? "/?" + next : "/");
+  }
   function pageLink(page: number) {
     const next = new URLSearchParams(query);
     next.set("page", String(page));
@@ -38,13 +78,13 @@ export default function InterviewList({ query, status }: Props) {
         </Link>
       </div>
       <nav className="filters" aria-label="Filter by status">
-        <Link href="/" aria-current={!status ? "page" : undefined}>
+        <Link href={statusLink()} aria-current={!status ? "page" : undefined}>
           All
         </Link>
         {sessionStatuses.map((value) => (
           <Link
             key={value}
-            href={"/?status=" + value}
+            href={statusLink(value)}
             aria-current={status === value ? "page" : undefined}
           >
             {labels[value]}
@@ -52,6 +92,35 @@ export default function InterviewList({ query, status }: Props) {
         ))}
       </nav>
 
+      <form
+        className="interview-search"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          search(event.currentTarget);
+        }}
+      >
+        <label>
+          Candidate email
+          <input
+            type="search"
+            name="email"
+            defaultValue={email}
+            maxLength={254}
+            placeholder="Search by email or part of it"
+          />
+        </label>
+        <label>
+          Created on
+          <input type="date" name="created" defaultValue={created} />
+        </label>
+        <button>
+          <Search size={16} /> Search
+        </button>
+        {filtered && (
+          <Link href={status ? "/?status=" + status : "/"}>Clear filters</Link>
+        )}
+      </form>
       {error && (
         <p role="alert">
           {error}{" "}
@@ -65,11 +134,13 @@ export default function InterviewList({ query, status }: Props) {
         <div className="empty-state">
           <CalendarDays size={36} aria-hidden />
           <h2>
-            {status || data.page > 1
-              ? "No interviews here"
-              : "Create your first interview"}
+            {filtered
+              ? "No matching interviews"
+              : status || data.page > 1
+                ? "No interviews here"
+                : "Create your first interview"}
           </h2>
-          {status || data.page > 1 ? (
+          {filtered || status || data.page > 1 ? (
             <Link href="/">Show all interviews</Link>
           ) : (
             <p>
@@ -84,8 +155,9 @@ export default function InterviewList({ query, status }: Props) {
           <div className="interview-list">
             <div className="columns column-labels">
               <span>Interview</span>
+              <span className="candidate-column">Candidate email</span>
               <span>Status</span>
-              <span>Duration</span>
+              <span className="duration-column">Duration</span>
               <span>Created</span>
             </div>
             {data.items.map((item) => {
@@ -102,8 +174,13 @@ export default function InterviewList({ query, status }: Props) {
                       )}
                     </span>
                   </Link>
+                  <span className="candidate-column">
+                    {item.candidateEmail ?? "No email"}
+                  </span>
                   <Status status={item.status} />
-                  <span>{item.durationMinutes} min</span>
+                  <span className="duration-column">
+                    {item.durationMinutes} min
+                  </span>
                   <time dateTime={item.createdAt}>
                     {new Date(item.createdAt).toLocaleDateString("en-GB", {
                       day: "numeric",

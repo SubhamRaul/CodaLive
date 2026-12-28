@@ -23,6 +23,7 @@ export type NewSession = {
 };
 
 export type SessionSummary = {
+  candidateEmail: string | null;
   id: string;
   title: string;
   language: EditorLanguage | null;
@@ -36,7 +37,6 @@ export type InviteEmailStatus = "pending" | "sent" | "failed";
 export type SessionDetails = SessionSummary & {
   finalCode?: string;
   candidateName: string | null;
-  candidateEmail: string | null;
   inviteEmailStatus: InviteEmailStatus | null;
   inviteUrl: string | null;
   problemStatement: string;

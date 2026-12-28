@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyEdit, frameAt, type Replay } from "../shared/replay";
+import {
+  applyEdit,
+  frameAt,
+  typingStarts,
+  type Replay,
+} from "../shared/replay";
 
 const empty: Replay = {
   title: "Demo",
+  problemStatement: "Demo problem",
   language: null,
   durationMs: 5000,
   initialCode: "",
@@ -93,5 +99,21 @@ test("replacement uses UTF-16 offsets, including emoji and newlines", () => {
   assert.equal(
     frameAt({ ...empty, initialCode: "abcd", edits: [edit] }, 0).code,
     "ab\n\u{1f603}",
+  );
+});
+
+test("candidate markers skip unknown authors and group continuous typing", () => {
+  const edit = recording.edits[0];
+  assert.deepEqual(
+    typingStarts([
+      edit,
+      { ...edit, author: "owner", elapsedMs: 1500 },
+      { ...edit, author: "candidate", elapsedMs: 2000 },
+      { ...edit, author: "candidate", elapsedMs: 2500 },
+      { ...edit, author: "candidate", elapsedMs: 7500 },
+      { ...edit, author: "owner", elapsedMs: 7600 },
+      { ...edit, author: "candidate", elapsedMs: 7700 },
+    ]),
+    [2000, 7500, 7700],
   );
 });

@@ -59,6 +59,12 @@ From an ended interview, select **Replay** on the dashboard or **Watch replay** 
 6. `seek` jumps to the position selected with the slider or a visible note timestamp. While playing, it restarts the clock from that position. While paused, it stays paused.
 7. `frameAt` returns the text for `ReadOnlyCode` and the notes recorded by that millisecond. Seeking needs no additional API request. A zero-duration interview shows its only frame with playback disabled.
 
+## Timeline markers
+
+The server records the authenticated author of each new edit. A blue dot marks a candidate's first text change, another change after at least five seconds of inactivity, or a change after the interviewer edited the code. Older edits with no recorded author have no typing marker.
+
+Amber dots show the timestamps of private notes. Clicking either kind of dot calls `seek`. When dots overlap, use **Jump to marker** to select a particular timestamp. The notes panel continues to show only notes reached by the replay.
+
 ## Checks
 
 Run `npm test` for the reducer, persistence and lifecycle tests. Run `npm run build` followed by `npm run test:editor` to check HTTP access, both end paths and damaged recordings in a disposable database. The same command checks known frames, timestamp navigation, play, pause, restart and recovery after a failed request.

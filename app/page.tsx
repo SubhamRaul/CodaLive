@@ -2,7 +2,6 @@
 import { useState, useEffect } from "react";
 import Account from "./Account";
 import { io } from "socket.io-client";
-import { CodeXml } from "lucide-react";
 
 export default function Home() {
   const [online, setOnline] = useState(false);
@@ -39,9 +38,6 @@ export default function Home() {
 
   return (
     <main>
-      <header className="brand">
-        <CodeXml size={32} /> CodaLive
-      </header>
       <Account />
       <details className="service-status">
         <summary>Service status</summary>

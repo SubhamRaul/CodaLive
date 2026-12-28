@@ -14,6 +14,10 @@ export default function Dashboard() {
   const page = Number(query.get("page") || 1);
   const listQuery = new URLSearchParams();
   if (status) listQuery.set("status", status);
+  const email = query.get("email")?.trim();
+  const created = query.get("created");
+  if (email) listQuery.set("email", email);
+  if (created) listQuery.set("created", created);
   if (Number.isInteger(page) && page > 1 && page <= 1000000)
     listQuery.set("page", String(page));
 

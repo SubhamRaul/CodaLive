@@ -67,7 +67,7 @@ test("record in order, recover after restart and rebuild final text at expiry", 
   await Promise.all(
     deliveries.map((update) =>
       rooms.runEdit(id, { ownerId }, async (elapsedMs) => {
-        results.push(await rooms.editor.record(id, update, elapsedMs));
+        results.push(await rooms.editor.record(id, update, elapsedMs, "owner"));
       }),
     ),
   );
@@ -78,7 +78,7 @@ test("record in order, recover after restart and rebuild final text at expiry", 
   time += 100;
   code.insert(2, "\nDone");
   await restarted.runEdit(id, { ownerId }, async (elapsedMs) => {
-    await restarted.editor.record(id, updates[3], elapsedMs);
+    await restarted.editor.record(id, updates[3], elapsedMs, "owner");
   });
   time += 60_000;
   await restarted.expireDue();

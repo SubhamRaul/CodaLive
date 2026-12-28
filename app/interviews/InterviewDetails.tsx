@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Clock3, Copy, Mail, Play, Trash2 } from "lucide-react";
+import { Check, Clock3, Copy, Mail, Play, Trash2, Users } from "lucide-react";
 import { languageLabels, type SessionDetails } from "../../shared/sessions";
 import FinalCode from "./FinalCode";
 import PrivateNotes, { type Draft } from "./PrivateNotes";
@@ -9,47 +9,28 @@ import Room from "./Room";
 import Status from "./Status";
 import { useSessionData, resendInvitation, deleteInterview } from "./api";
 
-function CandidateLink({ link }: { link: string }) {
-  const [message, setMessage] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
-      setMessage("Copied");
-    } catch {
-      setMessage("Select the link and copy it manually.");
-    }
-  }
-  return (
-    <>
-      <div className="copy-row">
-        <input
-          aria-label="Candidate invite link"
-          readOnly
-          value={link}
-          onFocus={(event) => event.target.select()}
-        />
-        <button onClick={copy}>
-          {message === "Copied" ? <Check size={17} /> : <Copy size={17} />}{" "}
-          {message === "Copied" ? "Copied" : "Copy link"}
-        </button>
-      </div>
-      <p aria-live="polite">
-        {message && message !== "Copied"
-          ? message
-          : "Only share this link with the intended candidate."}
-      </p>
-    </>
-  );
-}
-
-function InvitationActions({ session }: { session: SessionDetails }) {
+function RoomToolbar({ session }: { session: SessionDetails }) {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  if (!session.invitePath) return null;
+  const [copied, setCopied] = useState(false);
+  const [manualCopy, setManualCopy] = useState(false);
   const link =
     session.inviteUrl ||
-    new URL(session.invitePath, window.location.origin).href;
+    (session.invitePath
+      ? new URL(session.invitePath, window.location.origin).href
+      : "");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setManualCopy(false);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setManualCopy(true);
+    }
+  }
 
   async function resend() {
     setSending(true);
@@ -67,34 +48,69 @@ function InvitationActions({ session }: { session: SessionDetails }) {
     }
   }
 
-  const statusMessages = {
-    sent: "Invitation sent.",
-    pending: "Sending has not been confirmed.",
-    failed:
-      "Interview saved. Email could not be sent. Try again or copy the link.",
-  };
-  const status = session.inviteEmailStatus
-    ? statusMessages[session.inviteEmailStatus]
-    : "";
+  const deliveryFailed =
+    !session.candidateName && session.inviteEmailStatus === "failed";
   return (
-    <div className="invite">
-      <h2>Candidate invite</h2>
-      {session.candidateEmail && (
-        <>
-          <div className="invite-recipient">
-            <span>{session.candidateEmail}</span>
-            <button className="secondary" disabled={sending} onClick={resend}>
-              <Mail size={16} />
-              {sending ? "Sending..." : "Resend email"}
+    <>
+      <div className="room-toolbar">
+        <div className="participants" aria-live="polite">
+          <span>
+            <Users size={17} /> {session.candidateName ? "2/2" : "1/2"}
+          </span>
+          <span className="participant">Interviewer (you)</span>
+          <span
+            className={
+              session.candidateName ? "participant" : "participant waiting"
+            }
+          >
+            {session.candidateName
+              ? session.candidateName + " (candidate)"
+              : "Waiting for candidate"}
+          </span>
+        </div>
+        {link && (
+          <div className="room-invites">
+            <button onClick={copy}>
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? "Copied" : "Copy link"}
             </button>
+            {session.candidateEmail && (
+              <button
+                className="secondary"
+                title={"Resend to " + session.candidateEmail}
+                disabled={sending}
+                onClick={resend}
+              >
+                <Mail size={16} /> {sending ? "Sending..." : "Resend email"}
+              </button>
+            )}
           </div>
-          <p role="status">
-            {sending ? "Sending invitation..." : error || notice || status}
-          </p>
-        </>
+        )}
+      </div>
+      {manualCopy && (
+        <label>
+          Copy the candidate link manually
+          <input
+            aria-label="Candidate invite link"
+            readOnly
+            value={link}
+            onFocus={(event) => event.target.select()}
+          />
+        </label>
       )}
-      <CandidateLink link={link} />
-    </div>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : notice ? (
+        <p role="status">{notice}</p>
+      ) : (
+        deliveryFailed &&
+        !sending && (
+          <p role="alert">
+            Email delivery failed. Resend the invitation or copy the link.
+          </p>
+        )
+      )}
+    </>
   );
 }
 
@@ -180,14 +196,7 @@ export default function InterviewDetails({
       </p>
     );
   if (!data) return <p role="status">Loading interview...</p>;
-  const notes = (
-    <PrivateNotes
-      id={id}
-      ended={data.status === "ended"}
-      draft={draft}
-      setDraft={setDraft}
-    />
-  );
+  const noteProps = { id, draft, setDraft };
 
   return (
     <article className="detail">
@@ -201,20 +210,17 @@ export default function InterviewDetails({
       </div>
       <h1>{data.title}</h1>
       {data.status === "ended" && (
+        <>
+          <h2>Problem statement</h2>
+          <p className="problem">{data.problemStatement}</p>
+        </>
+      )}
+      {data.status === "ended" && (
         <Link className="primary" href={replayUrl}>
           <Play size={16} /> Watch replay
         </Link>
       )}
-      {data.status !== "ended" && (
-        <div className="lobby" aria-live="polite">
-          <h2>Candidate</h2>
-          <p>
-            {data.candidateName
-              ? data.candidateName + " joined the interview."
-              : "Waiting for the candidate to join."}
-          </p>
-        </div>
-      )}
+      {data.status !== "ended" && <RoomToolbar session={data} />}
       {data.status === "ended" ? (
         <div className="editor-layout">
           <FinalCode
@@ -223,7 +229,7 @@ export default function InterviewDetails({
             code={data.finalCode}
             language={data.language}
           />
-          {notes}
+          <PrivateNotes {...noteProps} />
         </div>
       ) : (
         <Room
@@ -233,17 +239,15 @@ export default function InterviewDetails({
           language={data.language}
           onEnded={retry}
         >
-          {notes}
+          {(live) => (
+            <PrivateNotes
+              {...noteProps}
+              room={{ live, title: data.title, problem: data.problemStatement }}
+            />
+          )}
         </Room>
       )}
-      <InvitationActions session={data} />
-      {data.status !== "live" && (
-        <>
-          <h2>Problem statement</h2>
-          <p className="problem">{data.problemStatement}</p>
-        </>
-      )}
-      <DeleteInterview session={data} />
+      {data.status === "ended" && <DeleteInterview session={data} />}
     </article>
   );
 }

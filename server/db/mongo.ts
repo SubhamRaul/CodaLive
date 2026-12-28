@@ -54,6 +54,8 @@ export type NoteRecord = {
 };
 
 export type EditRecord = {
+  // Older recordings do not identify who typed an edit.
+  author?: "owner" | "candidate";
   sessionId: string;
   updateId: string;
   sequence: number;

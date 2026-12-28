@@ -80,6 +80,7 @@ export function createEditor(edits: Collection<EditRecord>) {
     sessionId: string,
     update: Uint8Array,
     elapsedMs: number,
+    author: "owner" | "candidate",
   ) {
     if (!(update instanceof Uint8Array) || update.byteLength > 128 * 1024)
       throw new Error("Invalid edit size");
@@ -104,6 +105,7 @@ export function createEditor(edits: Collection<EditRecord>) {
         {
           sessionId,
           updateId,
+          author,
           sequence,
           elapsedMs: time,
           ...change,

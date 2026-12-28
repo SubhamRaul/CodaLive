@@ -1,3 +1,4 @@
+import { testAccountScreen } from "./accountScreen.mjs";
 import { testReplayScreen } from "./replayScreen.mjs";
 import { io } from "socket.io-client";
 import { once } from "node:events";
@@ -55,6 +56,7 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     channel: process.env.CHROME_CHANNEL || "chrome",
   });
   try {
+    await testAccountScreen(browser, url);
     const owner = await browser.newPage();
     const guest = await browser.newPage();
     owner.setDefaultTimeout(60000);
@@ -120,10 +122,22 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await guest.getByLabel("Your name").fill("Alex");
     await guest.getByRole("button", { name: "Join interview" }).click();
     await guest.getByText("Waiting for the interviewer to start.").waitFor();
+    const problemTab = owner.getByRole("tab", { name: "Problem" });
+    const notesTab = owner.getByRole("tab", { name: /Private notes/ });
+    await expect(problemTab).toHaveAttribute("aria-selected", "true");
+    await expect(owner.locator("#problem-panel")).toContainText(
+      "Add two numbers",
+    );
+    await notesTab.click();
+    await expect(owner.getByLabel("New private note")).toHaveCount(0);
+    await problemTab.click();
     await owner.getByRole("button", { name: "Start interview" }).click();
     for (const page of [owner, guest])
       await page.getByText("Synced", { exact: true }).waitFor();
 
+    await expect(guest.getByText("Add two numbers")).toBeVisible();
+    await expect(guest.locator(".room-tabs")).toHaveCount(0);
+    await notesTab.click();
     const draft = owner.getByLabel("New private note");
     const savedNotes = owner.locator(".private-notes li");
     const notePath = "/api/sessions/" + id + "/notes";
@@ -138,6 +152,10 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
       { times: 1 },
     );
     await draft.fill(marker);
+    await problemTab.click();
+    await expect(draft).toBeHidden();
+    await problemTab.press("ArrowRight");
+    await expect(draft).toHaveValue(marker);
     await owner.getByRole("button", { name: "Save note" }).click();
     const retry = owner.getByRole("button", { name: "Retry save" });
     await expect(retry).toBeVisible();
@@ -285,6 +303,8 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
         .sort({ sequence: 1 })
         .toArray();
       expect(history.length).toBe(count);
+      expect(history.some((edit) => edit.author === "candidate")).toBe(true);
+      expect(history.some((edit) => edit.author === "owner")).toBe(true);
       let replay = "";
       for (const edit of history) {
         replay =
@@ -384,6 +404,8 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await expect(savedNotes).toHaveCount(2);
     await expect(savedNotes.first()).toContainText(marker);
     console.log("Refresh and simultaneous reconnection passed");
+    await expect(notesTab).toContainText("2");
+    await notesTab.click();
     await draft.fill("Unsent observation");
     await owner.route("**" + notePath, (route) => route.abort(), { times: 1 });
     await owner.getByRole("button", { name: "Save note" }).click();
@@ -432,7 +454,22 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await owner
       .getByRole("button", { name: "Create interview and send invite" })
       .click();
-    const link = await owner.getByLabel("Candidate invite link").inputValue();
+    const removeButton = owner.getByRole("button", {
+      name: "Delete interview",
+    });
+    await expect(removeButton).toHaveCount(0);
+    await expect(owner.locator(".participants")).toContainText(
+      "Waiting for candidate",
+    );
+    // Keep the real system clipboard untouched.
+    await owner.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.testInvite = value;
+      };
+    });
+    await owner.getByRole("button", { name: "Copy link" }).click();
+    await expect(owner.getByRole("button", { name: "Copied" })).toBeVisible();
+    const link = await owner.evaluate(() => window.testInvite);
     await guest.goto(link);
     await guest.getByLabel("Your name").fill("Alex");
     await guest.getByRole("button", { name: "Join interview" }).click();
@@ -440,6 +477,15 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await owner.getByRole("button", { name: "Start interview" }).click();
     for (const page of [owner, guest])
       await page.getByText("Synced", { exact: true }).waitFor();
+    await expect(owner.locator(".participants")).toContainText(
+      "Alex (candidate)",
+    );
+    await expect(removeButton).toHaveCount(0);
+    await expect(guest.locator(".room-invites")).toHaveCount(0);
+    await owner.getByRole("button", { name: "Resend email" }).click();
+    await expect(
+      owner.getByText(/Could not send the invitation/),
+    ).toBeVisible();
     await edit(guest, 1, 1, "console.log(42)\nprint(42)");
     await expect.poll(() => text(owner)).toBe("console.log(42)\nprint(42)");
     for (const page of [owner, guest]) {
@@ -451,7 +497,15 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
       await expect(page.locator(".language-warning")).toHaveCount(0);
     }
     const picker = guest.getByRole("combobox", { name: "Language" });
-    await expect(owner.locator(".language-picker")).toHaveCount(0);
+    const ownerPicker = owner.getByRole("combobox", { name: "Language" });
+    await ownerPicker.selectOption("python");
+    await expect(owner.locator(".language-warning")).toContainText(
+      "You selected Python",
+    );
+    await expect(picker).toHaveValue("plaintext");
+    await expect(guest.locator(".language-warning")).toHaveCount(0);
+    await ownerPicker.selectOption("plaintext");
+    await expect(owner.locator(".language-warning")).toHaveCount(0);
     for (const language of [
       "c",
       "cpp",
@@ -504,6 +558,8 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await guest.context().setOffline(false);
     await finalCode(guest, final);
     await verifyEnding(timedId, final, count);
+    await expect(removeButton).toBeVisible();
+    await expect(owner.locator(".room-invites")).toHaveCount(0);
     console.log("Read-only final code after offline expiry passed");
     await testReplayScreen(db, url, ownerId, owner);
   } finally {

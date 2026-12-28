@@ -52,7 +52,7 @@ function detectLanguage(line: string): EditorLanguage | null {
 export function languageWarning(
   code: string,
   expected: EditorLanguage | null,
-  candidateSelected = false,
+  selectedByYou = false,
 ) {
   if (!expected) return "";
 
@@ -68,7 +68,7 @@ export function languageWarning(
     return (
       "This looks like " +
       languageLabels[detected] +
-      (candidateSelected ? ". You selected " : ". The interviewer selected ") +
+      (selectedByYou ? ". You selected " : ". The interviewer selected ") +
       languageLabels[expected] +
       "."
     );

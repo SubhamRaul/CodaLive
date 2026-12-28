@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState, type FormEvent } from "react";
-import { LogOut } from "lucide-react";
+import Link from "next/link";
+import { CodeXml, LogOut } from "lucide-react";
 import Dashboard from "./interviews/Dashboard";
 import GoogleButton from "./GoogleButton";
 
@@ -81,24 +82,37 @@ export default function Account() {
     }
   }
 
+  const brand = (
+    <>
+      <CodeXml size={32} /> CodaLive
+    </>
+  );
+
   if (signedIn)
     return (
-      <div className="workspace">
-        <div className="account-bar">
-          <span>{signedIn}</span>
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => submit("logout", {})}
-          >
-            <LogOut size={16} /> Sign out
-          </button>
+      <>
+        <header className="topbar">
+          <Link className="brand" href="/" aria-label="CodaLive dashboard">
+            {brand}
+          </Link>
+          <div className="account-bar">
+            <span>{signedIn}</span>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => submit("logout", {})}
+            >
+              <LogOut size={16} /> Sign out
+            </button>
+          </div>
+        </header>
+        <div className="workspace">
+          {message && <p role="alert">{message}</p>}
+          <Suspense fallback={<p>Loading interviews...</p>}>
+            <Dashboard />
+          </Suspense>
         </div>
-        {message && <p role="alert">{message}</p>}
-        <Suspense fallback={<p>Loading interviews...</p>}>
-          <Dashboard />
-        </Suspense>
-      </div>
+      </>
     );
 
   const titles = {
@@ -107,88 +121,108 @@ export default function Account() {
     verify: "Check your email",
   };
   return (
-    <article>
-      <h1>{titles[mode]}</h1>
-      {mode !== "verify" && !busy && (
-        <GoogleButton
-          onCredential={(credential) => submit("google", { credential })}
-        />
-      )}
-      <form key={mode} onSubmit={handleSubmit}>
-        {mode === "verify" ? (
-          <>
-            <p>
-              Enter the six-digit code for {email}. Codes expire after 10
-              minutes.
-            </p>
-            <label>
-              Verification code
-              <input
-                name="code"
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                required
+    <>
+      <header className="brand">{brand}</header>
+      <article className="auth-card">
+        <h1>{titles[mode]}</h1>
+        {mode !== "verify" && (
+          <div className="google-row">
+            {!busy && (
+              <GoogleButton
+                onCredential={(credential) => submit("google", { credential })}
               />
-            </label>
-          </>
-        ) : (
-          <>
-            <label>
-              Email
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            <label>
-              Password
-              <input
-                type="password"
-                name="password"
-                required
-                minLength={12}
-                maxLength={128}
-                placeholder="At least 12 characters"
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-              />
-            </label>
-          </>
+            )}
+          </div>
         )}
-        <button disabled={busy}>
-          {busy
-            ? "Please wait..."
-            : mode === "verify"
-              ? "Verify code"
-              : titles[mode]}
-        </button>
-      </form>
-      <p role="status">{message}</p>
-      {mode === "verify" && (
-        <button
-          className="link"
-          disabled={busy}
-          onClick={() =>
-            credential
-              ? submit("google", { credential })
-              : submit("resend", { email })
-          }
-        >
-          Resend code
-        </button>
-      )}
-      <button
-        className="link"
-        disabled={busy}
-        onClick={() => changeMode(mode === "login" ? "signup" : "login")}
-      >
-        {mode === "login" ? "Create account" : "Back to sign in"}
-      </button>
-    </article>
+        <form key={mode} onSubmit={handleSubmit}>
+          {mode === "verify" ? (
+            <>
+              <p>
+                Enter the six-digit code for {email}. Codes expire after 10
+                minutes.
+              </p>
+              <label>
+                Verification code
+                <input
+                  name="code"
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  required
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <label>
+                Email
+                <input
+                  type="email"
+                  required
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  required
+                  minLength={12}
+                  maxLength={128}
+                  placeholder={
+                    mode === "signup"
+                      ? "At least 12 characters"
+                      : "Enter your password"
+                  }
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
+                />
+              </label>
+            </>
+          )}
+          <button disabled={busy}>
+            {busy
+              ? "Please wait..."
+              : mode === "verify"
+                ? "Verify code"
+                : titles[mode]}
+          </button>
+        </form>
+        {message && <p role="status">{message}</p>}
+        {mode === "verify" && (
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() =>
+              credential
+                ? submit("google", { credential })
+                : submit("resend", { email })
+            }
+          >
+            Resend code
+          </button>
+        )}
+        <div className="auth-switch">
+          {mode === "login" && "New to CodaLive? "}
+          {mode === "signup" && "Already have an account? "}
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() => changeMode(mode === "login" ? "signup" : "login")}
+          >
+            {mode === "login"
+              ? "Create account"
+              : mode === "signup"
+                ? "Sign in"
+                : "Back to sign in"}
+          </button>
+        </div>
+      </article>
+    </>
   );
 }

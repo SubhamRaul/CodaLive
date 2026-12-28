@@ -10,6 +10,7 @@ async function readEdits(edits: Collection<EditRecord>, sessionId: string) {
     .sort({ sequence: 1 })
     .project<ReplayEdit>({
       _id: 0,
+      author: 1,
       sequence: 1,
       elapsedMs: 1,
       offset: 1,
@@ -64,6 +65,7 @@ export async function buildReplay(
 
   const replay: Replay = {
     title: room.title,
+    problemStatement: room.problemStatement,
     language: room.language,
     durationMs,
     initialCode: "", // Every live editor currently starts empty.

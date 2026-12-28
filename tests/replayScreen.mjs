@@ -16,7 +16,8 @@ export async function testReplayScreen(db, url, ownerId, owner) {
     problemStatement: "Test the replay",
     inviteHash: randomUUID(),
     status: "ended",
-    createdAt: startedAt,
+    candidateEmail: "alex+code@example.com",
+    createdAt: new Date("2025-01-12T23:59:00Z"),
     startedAt,
     endedAt: new Date(startedAt.getTime() + 60000),
     finalCode: "JavaScript",
@@ -31,6 +32,7 @@ export async function testReplayScreen(db, url, ownerId, owner) {
     edits.map((edit, index) => ({
       ...edit,
       sessionId: id,
+      author: index === 0 ? "owner" : "candidate",
       sequence: index + 1,
       updateId: randomUUID(),
     })),
@@ -46,8 +48,52 @@ export async function testReplayScreen(db, url, ownerId, owner) {
     });
   }
 
+  // Exercise each filter separately before combining them in the dashboard.
+  async function list(filters) {
+    const response = await owner.request.get(url + "/api/sessions", {
+      params: filters,
+    });
+    expect(response.status()).toBe(200);
+    return (await response.json()).data;
+  }
+  const match = await list({ email: "ALEX+code" });
+  expect(match.items.map((item) => item.id)).toEqual([id]);
+  expect((await list({ email: ".*" })).total).toBe(0);
+  expect(
+    (
+      await list({
+        createdFrom: "2025-01-12T23:59:00.000Z",
+        createdBefore: "2025-01-13T00:00:00.000Z",
+      })
+    ).total,
+  ).toBe(1);
+  expect(
+    (await list({ createdBefore: "2025-01-12T23:59:00.000Z" })).total,
+  ).toBe(0);
+
   await owner.bringToFront();
   await owner.goto(url + "/?status=ended");
+  const email = owner.getByLabel("Candidate email");
+  const date = owner.getByLabel("Created on");
+  const search = owner.getByRole("button", { name: "Search" });
+  await email.fill("ALEX+CODE@");
+  await date.fill("2025-01-15");
+  await search.click();
+  await expect(owner.getByText("No matching interviews")).toBeVisible();
+  const localDay = await owner.evaluate(() => {
+    const date = new Date("2025-01-12T23:59:00Z");
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+  });
+  await date.fill(localDay);
+  await search.click();
+  await expect(owner.locator(".interview-row")).toHaveCount(1);
+  await expect(owner.locator(".interview-row .candidate-column")).toHaveText(
+    "alex+code@example.com",
+  );
   const row = owner
     .locator(".interview-row")
     .filter({ hasText: "Timeline example" });
@@ -64,6 +110,15 @@ export async function testReplayScreen(db, url, ownerId, owner) {
   const pause = owner.getByRole("button", { name: "Pause" });
   const again = owner.getByRole("button", { name: "Play again" });
   await owner.locator(".monaco-editor").waitFor();
+  await owner.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(() =>
+      owner
+        .locator(".topbar")
+        .evaluate((bar) => bar.getBoundingClientRect().top),
+    )
+    .toBe(0);
+  await owner.evaluate(() => window.scrollTo(0, 0));
   const locked = await owner.evaluate(() => {
     const { editor } = window.monaco;
     return editor.getEditors()[0].getOption(editor.EditorOption.readOnly);
@@ -80,6 +135,21 @@ export async function testReplayScreen(db, url, ownerId, owner) {
     await expect(notes).toHaveCount(noteCount);
   }
 
+  await expect(owner.locator(".problem")).toHaveText("Test the replay");
+  const starts = owner.getByRole("button", {
+    name: /Candidate started typing at/,
+  });
+  await expect(starts).toHaveCount(1);
+  await starts.click();
+  await expect(slider).toHaveValue("2000");
+  const dots = owner.getByRole("button", { name: /Interviewer note at/ });
+  await expect(dots).toHaveCount(2);
+  await dots.last().click();
+  await expect(slider).toHaveValue("4000");
+  await expect(notes).toHaveCount(2);
+  await dots.first().click();
+  await expect(slider).toHaveValue("1500");
+  await expect(notes).toHaveCount(1);
   await checkFrame(1000, "Hello World", 0);
   await checkFrame(1500, "Hello World", 1);
   await expect(notes.first()).toContainText("Note at 1500");
@@ -89,6 +159,10 @@ export async function testReplayScreen(db, url, ownerId, owner) {
   await notes.first().getByRole("button").click();
   await expect(slider).toHaveValue("1500");
   await expect(notes).toHaveCount(1);
+  await owner
+    .getByLabel("Jump to marker")
+    .selectOption({ label: "Note 2 - 00:04" });
+  await expect(slider).toHaveValue("4000");
   await checkFrame(0, "", 0);
 
   await play.click();
@@ -111,12 +185,23 @@ export async function testReplayScreen(db, url, ownerId, owner) {
 
   await owner.getByRole("link", { name: "View summary" }).click();
   await expect(owner.getByText("Interview completed")).toBeVisible();
+  await expect(owner.locator(".problem")).toHaveText("Test the replay");
   await owner.route("**" + endpoint, (route) => route.abort(), { times: 1 });
   await owner.getByRole("link", { name: "Watch replay" }).click();
   await owner.getByRole("button", { name: "Retry" }).click();
   await expect(slider).toHaveValue("0");
   await owner.getByRole("link", { name: "Back to interviews" }).click();
+  await expect(email).toHaveValue("ALEX+CODE@");
+  await expect(date).toHaveValue(localDay);
+  await owner.getByRole("link", { name: "Clear filters" }).click();
   await expect(owner).toHaveURL(url + "/?status=ended");
+  await row.getByRole("link", { name: "Replay" }).click();
+  await expect(slider).toBeVisible();
+  await owner.getByRole("link", { name: "CodaLive dashboard" }).click();
+  await expect(owner).toHaveURL(url + "/");
+  await expect(
+    owner.getByRole("heading", { name: "Interviews" }),
+  ).toBeVisible();
   console.log(
     "Replay frames, notes, playback controls, retry and navigation passed",
   );

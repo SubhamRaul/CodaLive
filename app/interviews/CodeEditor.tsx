@@ -24,7 +24,7 @@ export default function CodeEditor({
   role: "owner" | "candidate";
   language: EditorLanguage | null;
 }) {
-  const canChoose = role === "candidate" && !language;
+  const canChoose = !language;
   const picker = useRef<HTMLSelectElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<editor.IStandaloneCodeEditor>();
@@ -64,7 +64,11 @@ export default function CodeEditor({
         );
         setWarning(
           selected
-            ? languageWarning(model.getValue(), selected, canChoose)
+            ? languageWarning(
+                model.getValue(),
+                selected,
+                canChoose || role === "owner",
+              )
             : "",
         );
       }
@@ -83,7 +87,7 @@ export default function CodeEditor({
       clearTimeout(timer);
       instance?.dispose();
     };
-  }, [language, canChoose]);
+  }, [language, canChoose, role]);
 
   useEffect(() => {
     if (!editor || !connectionId) return;

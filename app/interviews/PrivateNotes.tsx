@@ -1,3 +1,4 @@
+import RoomPanel from "./RoomPanel";
 import { formatTime } from "./formatTime";
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
@@ -11,12 +12,12 @@ export type Draft = {
 
 export default function PrivateNotes({
   id,
-  ended,
+  room,
   draft,
   setDraft,
 }: {
   id: string;
-  ended: boolean;
+  room?: { live: boolean; title: string; problem: string };
   draft: Draft;
   setDraft: (draft: Draft) => void;
 }) {
@@ -26,7 +27,8 @@ export default function PrivateNotes({
   const [saveError, setSaveError] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
   const notes = [...(data ?? []), ...added];
-  const canSave = !ended && data && !saving && draft.text.trim().length > 0;
+  const ended = !room;
+  const canSave = room?.live && data && !saving && draft.text.trim().length > 0;
 
   async function saveNote() {
     if (!canSave) return;
@@ -62,13 +64,10 @@ export default function PrivateNotes({
 
   // The interview can end while a save is waiting for its reply.
   const alreadySaved = notes.some((note) => note.requestId === draft.requestId);
-  return (
-    <aside className="private-notes" aria-label="Private notes">
-      <h3>
-        <LockKeyhole size={16} /> Private notes
-      </h3>
+  const content = (
+    <>
       <p>Only you can see these notes.</p>
-      {!ended && (
+      {room?.live && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -140,6 +139,23 @@ export default function PrivateNotes({
           ))}
         </ol>
       )}
+    </>
+  );
+
+  if (room) {
+    return (
+      <RoomPanel title={room.title} problem={room.problem} count={notes.length}>
+        {room.live ? content : <p>Start the interview to add private notes.</p>}
+      </RoomPanel>
+    );
+  }
+
+  return (
+    <aside className="private-notes" aria-label="Private notes">
+      <h3>
+        <LockKeyhole size={16} /> Private notes
+      </h3>
+      {content}
     </aside>
   );
 }

@@ -16,7 +16,7 @@ export default function Room({
   onEnded,
   children,
 }: {
-  children?: ReactNode;
+  children?: (live: boolean) => ReactNode;
   id: string;
   onEnded: () => void;
   language: EditorLanguage | null;
@@ -114,38 +114,45 @@ export default function Room({
   return (
     <div className="lobby">
       {error && <p role="alert">{error}</p>}
-      {live ? (
-        <>
+      <div className={role === "owner" ? "room-controls" : undefined}>
+        {live ? (
           <h2>
             Time remaining {Math.floor(seconds / 60)}:
             {String(seconds % 60).padStart(2, "0")}
           </h2>
-          {room.problemStatement && (
-            <p className="problem">{room.problemStatement}</p>
-          )}
-        </>
-      ) : (
-        role === "candidate" && <p>Waiting for the interviewer to start.</p>
+        ) : (
+          role === "candidate" && <p>Waiting for the interviewer to start.</p>
+        )}
+        {role === "owner" && (
+          <button
+            disabled={!connectionId || busy || (live && !seconds)}
+            className={live ? "danger" : ""}
+            onClick={() => change(live ? "end" : "start")}
+          >
+            {live ? "End interview" : "Start interview"}
+          </button>
+        )}
+      </div>
+      {live && role === "candidate" && room.problemStatement && (
+        <p className="problem">{room.problemStatement}</p>
       )}
-      {role === "owner" && (
-        <button
-          disabled={!connectionId || busy || (live && !seconds)}
-          className={live ? "danger" : ""}
-          onClick={() => change(live ? "end" : "start")}
-        >
-          {live ? "End interview" : "Start interview"}
-        </button>
-      )}
-      {live && (
+      {(live || children) && (
         <div className="editor-layout">
-          <CodeEditor
-            id={id}
-            socket={socket}
-            connectionId={seconds > 0 ? connectionId : undefined}
-            language={language}
-            role={role}
-          />
-          {children}
+          {children?.(live)}
+          {live ? (
+            <CodeEditor
+              id={id}
+              socket={socket}
+              connectionId={seconds > 0 ? connectionId : undefined}
+              language={language}
+              role={role}
+            />
+          ) : (
+            <div className="shared-code editor-waiting">
+              <b>Waiting to start</b>
+              <p>Start the interview to unlock the editor.</p>
+            </div>
+          )}
         </div>
       )}
     </div>

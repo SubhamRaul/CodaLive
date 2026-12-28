@@ -1,5 +1,5 @@
 import { createHmac, createHash, randomUUID } from "node:crypto";
-import type { Collection } from "mongodb";
+import type { Collection, Filter } from "mongodb";
 import type { InvitationSender } from "./email";
 import type { SessionRecord } from "../db/mongo";
 import type {
@@ -16,6 +16,7 @@ export type SessionService = ReturnType<typeof createSessionService>;
 function summarize(session: SessionRecord): SessionSummary {
   return {
     id: session._id,
+    candidateEmail: session.candidateEmail ?? null,
     title: session.title,
     language: session.language ?? null,
     durationMinutes: session.durationMinutes,
@@ -51,7 +52,6 @@ export function createSessionService(
       finalCode: session.status === "ended" ? session.finalCode : undefined,
       candidateName: session.candidate?.name ?? null,
       problemStatement: session.problemStatement,
-      candidateEmail: session.candidateEmail ?? null,
       inviteEmailStatus: session.inviteEmailStatus ?? null,
       invitePath,
       inviteUrl,
@@ -100,17 +100,35 @@ export function createSessionService(
 
   async function list(
     ownerId: string,
-    status: SessionStatus | undefined,
-    page: number,
-    limit: number,
+    filters: {
+      status?: SessionStatus;
+      email?: string;
+      createdFrom?: string;
+      createdBefore?: string;
+      page: number;
+      limit: number;
+    },
   ): Promise<SessionList> {
-    const filter = status ? { ownerId, status } : { ownerId };
+    const { status, email, createdFrom, createdBefore, page, limit } = filters;
+    const filter: Filter<SessionRecord> = { ownerId };
+    if (status) filter.status = status;
+    if (email) {
+      // Search literally, including dots and plus signs in email addresses.
+      const literal = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.candidateEmail = new RegExp(literal, "i");
+    }
+    if (createdFrom || createdBefore) {
+      filter.createdAt = {};
+      if (createdFrom) filter.createdAt.$gte = new Date(createdFrom);
+      if (createdBefore) filter.createdAt.$lt = new Date(createdBefore);
+    }
     const total = await sessions.countDocuments(filter);
     const records = await sessions
       .find(filter, {
         projection: {
           _id: 1,
           title: 1,
+          candidateEmail: 1,
           language: 1,
           status: 1,
           durationMinutes: 1,
