@@ -1,7 +1,38 @@
+import { io } from "socket.io-client";
+import { once } from "node:events";
+import * as Y from "yjs";
 import { chromium, expect as baseExpect } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 
 const expect = baseExpect.configure({ timeout: 20000 });
+
+// Use the browser's actual room credentials to check the server independently of Monaco.
+async function checkLocked(page, url, id, role) {
+  const cookies = await page.context().cookies(url + "/socket.io/");
+  const cookie = cookies.map((item) => item.name + "=" + item.value).join("; ");
+  const socket = io(url + "/room", {
+    auth: { id, role },
+    extraHeaders: { cookie },
+    transports: ["websocket"],
+    forceNew: true,
+  });
+  const doc = new Y.Doc();
+  try {
+    const [state] = await once(socket, "room:state", {
+      signal: AbortSignal.timeout(5000),
+    });
+    expect(state.status).toBe("ended");
+    doc.getText("code").insert(0, "late edit by " + role);
+    const update = Y.encodeStateAsUpdate(doc);
+    expect(
+      await socket.timeout(5000).emitWithAck("editor:update", update),
+    ).toBe(false);
+    expect(await socket.timeout(5000).emitWithAck("editor:sync")).toBeNull();
+  } finally {
+    socket.close();
+    doc.destroy();
+  }
+}
 
 // Called by smoke.mjs with its isolated database and production server.
 export async function testEditor(db, url, ownerId, ownerCookie) {
@@ -241,6 +272,43 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     }
 
     const edits = db.collection("edits");
+
+    async function verifyEnding(sessionId, expected, count) {
+      await checkLocked(owner, url, sessionId, "owner");
+      await checkLocked(guest, url, sessionId, "candidate");
+      const ended = await db.collection("sessions").findOne({ _id: sessionId });
+      expect(ended.status).toBe("ended");
+      expect(ended.finalCode).toBe(expected);
+      const history = await edits
+        .find({ sessionId })
+        .sort({ sequence: 1 })
+        .toArray();
+      expect(history.length).toBe(count);
+      let replay = "";
+      for (const edit of history) {
+        replay =
+          replay.slice(0, edit.offset) +
+          edit.insertedText +
+          replay.slice(edit.offset + edit.deleteCount);
+      }
+      expect(replay).toBe(ended.finalCode);
+
+      // Both manual end and expiry should unlock replay for the owner alone.
+      const replayUrl = url + "/api/sessions/" + sessionId + "/replay";
+      const response = await owner.request.get(replayUrl);
+      expect(response.status()).toBe(200);
+      const recording = (await response.json()).data;
+      expect(recording.edits).toHaveLength(count);
+      expect(recording.durationMs).toBe(ended.endedAt - ended.startedAt);
+      expect((await guest.request.get(replayUrl)).status()).toBe(401);
+      for (const page of [owner, guest]) {
+        await page.reload();
+        await finalCode(page, expected);
+      }
+      console.log(
+        "Both roles locked, recorded edits and refreshed final code matched",
+      );
+    }
     const originalDeadline = (
       await db.collection("sessions").findOne({ _id: id })
     ).deadline;
@@ -349,23 +417,7 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
       "Private note absent from candidate HTML, HTTP responses and socket frames",
     );
 
-    const ended = await db.collection("sessions").findOne({ _id: id });
-    expect(ended.finalCode).toBe("print(45) # saved");
-    const history = await db
-      .collection("edits")
-      .find({ sessionId: id })
-      .sort({ sequence: 1 })
-      .toArray();
-    expect(history.length).toBe(before + 4);
-    let replay = "";
-    for (const edit of history) {
-      replay =
-        replay.slice(0, edit.offset) +
-        edit.insertedText +
-        replay.slice(edit.offset + edit.deleteCount);
-    }
-    expect(replay).toBe(ended.finalCode);
-    console.log("Two-tab recording matched final code");
+    await verifyEnding(id, "print(45) # saved", before + 4);
 
     await owner.goto(url + "/?interview=new");
     await expect(owner.getByLabel("Programming language")).toHaveValue("");
@@ -434,15 +486,19 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await edit(owner, 1, 1, "# final\n");
     await owner.getByText("Saved", { exact: true }).waitFor();
     const final = await text(owner);
+    const timedId = new URL(owner.url()).searchParams.get("interview");
+    const count = await edits.countDocuments({ sessionId: timedId });
+    expect(count).toBeGreaterThan(0);
     await db
       .collection("sessions")
       .updateOne(
-        { ownerId, status: "live" },
+        { _id: timedId, ownerId, status: "live" },
         { $set: { deadline: new Date() } },
       );
     await finalCode(owner, final);
     await guest.context().setOffline(false);
     await finalCode(guest, final);
+    await verifyEnding(timedId, final, count);
     console.log("Read-only final code after offline expiry passed");
   } finally {
     await browser.close();

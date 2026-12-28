@@ -2,6 +2,7 @@ import type { Lifecycle } from "../services/lifecycle";
 import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createNoteController } from "../controllers/noteController";
+import { createReplayController } from "../controllers/replayController";
 import { createSessionController } from "../controllers/sessionController";
 import { requireSessionOwner } from "../middlewares/requireSessionOwner";
 import type { SessionService } from "../services/sessions";
@@ -33,6 +34,7 @@ export function sessionRoutes(
 
   router.use("/sessions", authenticate);
 
+  router.get("/sessions/:id/replay", checkOwner, createReplayController(rooms));
   router.get("/sessions/:id/notes", checkOwner, notes.list);
   router.post("/sessions/:id/notes", checkOwner, notes.create);
   router.post("/sessions", emailLimit, controller.create);

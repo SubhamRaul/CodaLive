@@ -66,6 +66,11 @@ test("room permissions, manual end and delayed expiry", async (t) => {
   assert.equal((await end)?.endedAt, time);
   assert.equal(await edit, false);
   assert.equal(await rooms.change(id, ownerId, "start"), null);
+  const empty = await rooms.getReplay(id, ownerId);
+  assert.equal(empty.kind, "ready");
+  assert.equal(empty.replay.durationMs, 1000);
+  assert.deepEqual(empty.replay.edits, []);
+  assert.equal((await rooms.getReplay(id, "another")).kind, "missing");
 
   // No timer has fired. The edit itself must enforce the deadline.
   const late = await createRoom();

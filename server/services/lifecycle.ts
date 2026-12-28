@@ -4,6 +4,7 @@ import type { NewNote } from "../../shared/notes";
 import { createNoteService } from "./notes";
 import type { EditRecord, NoteRecord, SessionRecord } from "../db/mongo";
 import { hashInvite } from "./sessions";
+import { buildReplay } from "./replay";
 import { createEditor } from "./editor";
 
 export type Lifecycle = ReturnType<typeof createLifecycle>;
@@ -182,6 +183,19 @@ export function createLifecycle(
     });
   }
 
+  function getReplay(id: string, ownerId: string) {
+    return inOrder(id, async () => {
+      const room = await load(id, { ownerId });
+      if (!room) return { kind: "missing" } as const;
+      if (room.status !== "ended") return { kind: "not_ended" } as const;
+
+      const privateNotes = await notes.list(id, ownerId);
+      const replay = await buildReplay(room, edits, privateNotes);
+      if (!replay) return { kind: "unavailable" } as const;
+      return { kind: "ready", replay } as const;
+    });
+  }
+
   function remove(ownerId: string, id: string) {
     return inOrder(id, async () => {
       const result = await sessions.deleteOne({ _id: id, ownerId });
@@ -214,6 +228,7 @@ export function createLifecycle(
     runEdit,
     addNote,
     listNotes: notes.list,
+    getReplay,
     remove,
     expireDue,
     onChange(listener: typeof broadcast) {

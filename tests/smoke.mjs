@@ -113,6 +113,26 @@ try {
       await candidate.timeout(5000).emitWithAck("editor:sync"),
       null,
     );
+    // A valid edit must be rejected even if a client bypasses the disabled editor.
+    const early = new Y.Doc();
+    early.getText("code").insert(0, "before start");
+    for (const socket of [owner, candidate]) {
+      const accepted = await socket
+        .timeout(5000)
+        .emitWithAck("editor:update", Y.encodeStateAsUpdate(early));
+      assert.equal(accepted, false);
+    }
+    early.destroy();
+    assert.equal(
+      await client.db().collection("edits").countDocuments({ sessionId: id }),
+      0,
+    );
+    function getReplay(cookie) {
+      return fetch(url + "/api/sessions/" + id + "/replay", {
+        headers: { cookie },
+      });
+    }
+    assert.equal((await getReplay(ownerCookie)).status, 409);
     const notesUrl = url + "/api/sessions/" + id + "/notes";
     const input = { requestId: randomUUID(), text: "  Private observation  " };
     function postNote(cookie, body = input) {
@@ -141,6 +161,9 @@ try {
     ]) {
       assert.equal((await postNote(ownerCookie, invalid)).status, 400);
     }
+    const liveReplay = await getReplay(ownerCookie);
+    assert.equal(liveReplay.status, 409);
+    assert.equal((await liveReplay.json()).error.code, "NOT_ENDED");
     const created = await postNote(ownerCookie);
     assert.equal(created.status, 201);
     const note = (await created.json()).data;
@@ -235,6 +258,36 @@ try {
       .getSetCookie()
       .find((value) => value.startsWith("candidateGrant="))
       .split(";")[0];
+    for (const [cookie, status] of [
+      ["", 401],
+      [candidateCookie + "; " + grant.split(";")[0], 401],
+      [otherCookie, 404],
+    ]) {
+      const denied = await getReplay(cookie);
+      assert.equal(denied.status, status);
+      assert.equal("data" in (await denied.json()), false);
+    }
+
+    const response = await getReplay(ownerCookie);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const replay = (await response.json()).data;
+    assert.equal(replay.durationMs, session.endedAt - session.startedAt);
+    assert.equal(replay.initialCode, "");
+    assert.deepEqual(replay.edits, [
+      {
+        sequence: 1,
+        elapsedMs: saved.elapsedMs,
+        offset: 0,
+        deleteCount: 0,
+        insertedText: "print(42)",
+      },
+    ]);
+    assert.deepEqual(replay.notes, [
+      { id: note.id, elapsedMs: note.elapsedMs, text: note.text },
+    ]);
+    console.log("Replay restricted to the owner of an ended interview");
+
     async function preview(cookie) {
       const response = await fetch(url + "/api/invites/" + token, {
         headers: { cookie },
@@ -256,6 +309,18 @@ try {
       assert.equal("finalCode" in visitor, false);
     }
     console.log("Final code restricted to the original candidate grant");
+
+    // Damage only the disposable recording. Neither case should return a replay.
+    for (const change of [
+      { offset: 99 },
+      { offset: 0, insertedText: "wrong" },
+    ]) {
+      await edits.updateOne({ sessionId: id }, { $set: change });
+      const failed = await getReplay(ownerCookie);
+      assert.equal(failed.status, 409);
+      assert.equal((await failed.json()).error.code, "REPLAY_UNAVAILABLE");
+    }
+    console.log("Invalid ranges and mismatched final frames rejected");
     assert.equal(await send(), false);
     console.log("Failed write, duplicate delivery and manual end passed");
     assert.equal(await owner.timeout(5000).emitWithAck("editor:sync"), null);

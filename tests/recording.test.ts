@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import * as Y from "yjs";
+import { frameAt } from "../shared/replay";
 import { database } from "../server/db/mongo";
 import { createLifecycle } from "../server/services/lifecycle";
 import { describeChange } from "../server/services/recording";
@@ -115,6 +116,18 @@ test("record in order, recover after restart and rebuild final text at expiry", 
   assert.equal(ended?.status, "ended");
   assert.equal(ended.finalCode, code.toString());
   assert.equal(replay, ended.finalCode);
+  const result = await restarted.getReplay(id, ownerId);
+  assert.equal(result.kind, "ready");
+  assert.equal(result.replay.durationMs, 60_000);
+  assert.equal(frameAt(result.replay, 200).code, frames[2]);
+  assert.equal(frameAt(result.replay, 60_000).code, ended.finalCode);
+
+  // A gap in the sequence must still make the recording unavailable.
+  await edits.updateOne(
+    { sessionId: id, sequence: 4 },
+    { $set: { sequence: 5 } },
+  );
+  assert.equal((await restarted.getReplay(id, ownerId)).kind, "unavailable");
   assert.equal(await restarted.remove(ownerId, id), true);
   assert.equal(await edits.countDocuments({ sessionId: id }), 0);
   doc.destroy();
