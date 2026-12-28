@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Editor, loader } from "@monaco-editor/react";
+import ReadOnlyCode from "./ReadOnlyCode";
 import type { EditorLanguage } from "../../shared/sessions";
 import { pendingEdits } from "./pendingEdits";
 
@@ -14,7 +14,6 @@ export default function FinalCode({
   code?: string;
   language: EditorLanguage | null;
 }) {
-  const [ready, setReady] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
 
   useEffect(() => {
@@ -23,8 +22,6 @@ export default function FinalCode({
       setUnconfirmed(true);
       pending.clear();
     }
-    loader.config({ paths: { vs: window.location.origin + "/monaco/vs" } });
-    setReady(true);
   }, [id, role]);
 
   return (
@@ -42,23 +39,7 @@ export default function FinalCode({
       {code === undefined ? (
         <p>No final code is available for this interview.</p>
       ) : (
-        ready && (
-          <Editor
-            height="55vh"
-            theme="vs-dark"
-            language={language ?? "plaintext"}
-            value={code}
-            options={{
-              ariaLabel: "Final code",
-              readOnly: true,
-              domReadOnly: true,
-              minimap: { enabled: false },
-              renderValidationDecorations: "off",
-              scrollBeyondLastLine: false,
-              fontSize: 15,
-            }}
-          />
-        )
+        <ReadOnlyCode label="Final code" code={code} language={language} />
       )}
     </div>
   );

@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { sessionStatuses } from "../../shared/sessions";
 import NewInterview from "./NewInterview";
 import InterviewDetails from "./InterviewDetails";
+import ReplayScreen from "./ReplayScreen";
 import InterviewList from "./InterviewList";
 
 export default function Dashboard() {
@@ -25,6 +26,9 @@ export default function Dashboard() {
       />
     );
 
+  const summary = new URLSearchParams(listQuery);
+  summary.set("interview", interview);
+
   return (
     <>
       <Link className="return" href={listQuery.size ? "/?" + listQuery : "/"}>
@@ -32,8 +36,18 @@ export default function Dashboard() {
       </Link>
       {interview === "new" ? (
         <NewInterview />
+      ) : query.get("view") === "replay" ? (
+        <ReplayScreen
+          key={interview}
+          id={interview}
+          summaryUrl={"/?" + summary}
+        />
       ) : (
-        <InterviewDetails key={interview} id={interview} />
+        <InterviewDetails
+          key={interview}
+          id={interview}
+          replayUrl={"/?" + summary + "&view=replay"}
+        />
       )}
     </>
   );

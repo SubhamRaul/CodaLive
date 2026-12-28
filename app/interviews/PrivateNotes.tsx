@@ -1,3 +1,4 @@
+import { formatTime } from "./formatTime";
 import { useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { maxNoteLength, type Note } from "../../shared/notes";
@@ -7,16 +8,6 @@ export type Draft = {
   text: string;
   requestId?: string;
 };
-
-function formatTime(elapsedMs: number) {
-  const seconds = Math.floor(elapsedMs / 1000);
-  const minutes = Math.floor(seconds / 60);
-  return (
-    String(minutes).padStart(2, "0") +
-    ":" +
-    String(seconds % 60).padStart(2, "0")
-  );
-}
 
 export default function PrivateNotes({
   id,

@@ -1,3 +1,4 @@
+import { testReplayScreen } from "./replayScreen.mjs";
 import { io } from "socket.io-client";
 import { once } from "node:events";
 import * as Y from "yjs";
@@ -294,6 +295,10 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
       expect(replay).toBe(ended.finalCode);
 
       // Both manual end and expiry should unlock replay for the owner alone.
+      await expect(guest.getByRole("link", { name: /replay/i })).toHaveCount(0);
+      await expect(
+        owner.getByRole("link", { name: "Watch replay" }),
+      ).toBeVisible();
       const replayUrl = url + "/api/sessions/" + sessionId + "/replay";
       const response = await owner.request.get(replayUrl);
       expect(response.status()).toBe(200);
@@ -500,6 +505,7 @@ export async function testEditor(db, url, ownerId, ownerCookie) {
     await finalCode(guest, final);
     await verifyEnding(timedId, final, count);
     console.log("Read-only final code after offline expiry passed");
+    await testReplayScreen(db, url, ownerId, owner);
   } finally {
     await browser.close();
   }

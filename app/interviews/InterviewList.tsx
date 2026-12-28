@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   Plus,
+  Play,
   FileCode2,
   ChevronRight,
   ChevronLeft,
@@ -91,12 +92,8 @@ export default function InterviewList({ query, status }: Props) {
               const detail = new URLSearchParams(query);
               detail.set("interview", item.id);
               return (
-                <Link
-                  className="columns interview-row"
-                  href={"/?" + detail}
-                  key={item.id}
-                >
-                  <span className="item-title">
+                <div className="columns interview-row" key={item.id}>
+                  <Link className="item-title" href={"/?" + detail}>
                     <FileCode2 size={20} />
                     <span>
                       {item.title}
@@ -104,7 +101,7 @@ export default function InterviewList({ query, status }: Props) {
                         <small>{languageLabels[item.language]}</small>
                       )}
                     </span>
-                  </span>
+                  </Link>
                   <Status status={item.status} />
                   <span>{item.durationMinutes} min</span>
                   <time dateTime={item.createdAt}>
@@ -114,8 +111,17 @@ export default function InterviewList({ query, status }: Props) {
                       year: "numeric",
                     })}
                   </time>
-                  <ChevronRight size={18} />
-                </Link>
+                  {item.status === "ended" ? (
+                    <Link
+                      className="replay-link"
+                      href={"/?" + detail + "&view=replay"}
+                    >
+                      <Play size={14} /> Replay
+                    </Link>
+                  ) : (
+                    <ChevronRight size={18} />
+                  )}
+                </div>
               );
             })}
           </div>

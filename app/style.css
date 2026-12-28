@@ -210,7 +210,7 @@ h2 {
 }
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 135px 110px 125px 18px;
+  grid-template-columns: minmax(0, 1fr) 135px 110px 125px 76px;
   gap: 16px;
   align-items: center;
   padding: 21px 24px;
@@ -225,10 +225,28 @@ h2 {
   text-transform: uppercase;
 }
 .interview-row {
+  position: relative;
   border-top: 1px solid #29334a;
 }
+/* The title opens the whole row. Keep the separate replay link above it. */
+.interview-row .item-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.interview-row > svg {
+  justify-self: end;
+}
+.replay-link {
+  position: relative;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-self: end;
+  font-weight: 600;
+}
 .interview-row:hover,
-.interview-row:focus-visible {
+.interview-row:focus-within {
   background: #212c40;
 }
 .item-title {
@@ -347,7 +365,7 @@ textarea {
 }
 @media (max-width: 820px) {
   .columns {
-    grid-template-columns: minmax(0, 1fr) 110px 70px 16px;
+    grid-template-columns: minmax(0, 1fr) 110px 70px 65px;
     padding: 16px;
     gap: 8px;
   }
@@ -533,5 +551,57 @@ main:has(.private-notes) {
   .editor-layout:has(.private-notes) {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+  }
+}
+
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid #394661;
+  background: #101421;
+  border-radius: 10px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.replay-controls button {
+  min-width: 122px;
+}
+.replay-controls button:disabled {
+  cursor: default;
+}
+.replay-controls input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: #87e8c5;
+  cursor: pointer;
+}
+.replay .private-notes ol {
+  max-height: 51vh;
+}
+.replay .private-notes button {
+  font-variant-numeric: tabular-nums;
+  padding: 4px 0;
+}
+.replay .private-notes button:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .replay-controls {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .replay-controls input[type="range"] {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr) 90px 65px;
+  }
+  .columns > span:nth-child(3) {
+    display: none;
   }
 }

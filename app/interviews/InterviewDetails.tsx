@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Clock3, Copy, Mail, Trash2 } from "lucide-react";
+import { Check, Clock3, Copy, Mail, Play, Trash2 } from "lucide-react";
 import { languageLabels, type SessionDetails } from "../../shared/sessions";
 import FinalCode from "./FinalCode";
 import PrivateNotes, { type Draft } from "./PrivateNotes";
@@ -156,7 +157,13 @@ function DeleteInterview({ session }: { session: SessionDetails }) {
   );
 }
 
-export default function InterviewDetails({ id }: { id: string }) {
+export default function InterviewDetails({
+  id,
+  replayUrl,
+}: {
+  id: string;
+  replayUrl: string;
+}) {
   // Keep the draft when the live room is replaced by the final code.
   const [draft, setDraft] = useState<Draft>({ text: "" });
   const { data, error, retry } = useSessionData<SessionDetails>(
@@ -193,6 +200,11 @@ export default function InterviewDetails({ id }: { id: string }) {
         )}
       </div>
       <h1>{data.title}</h1>
+      {data.status === "ended" && (
+        <Link className="primary" href={replayUrl}>
+          <Play size={16} /> Watch replay
+        </Link>
+      )}
       {data.status !== "ended" && (
         <div className="lobby" aria-live="polite">
           <h2>Candidate</h2>
