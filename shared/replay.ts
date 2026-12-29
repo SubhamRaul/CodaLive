@@ -57,6 +57,6 @@ export function frameAt(replay: Replay, timeMs: number) {
     code = applyEdit(code, edit);
   }
 
-  const notes = replay.notes.filter((note) => note.elapsedMs <= position);
-  return { code, notes };
+  // Only the code changes with time. Every note is a shortcut to its timestamp.
+  return { code, notes: replay.notes };
 }

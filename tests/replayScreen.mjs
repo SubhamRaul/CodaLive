@@ -125,17 +125,28 @@ export async function testReplayScreen(db, url, ownerId, owner) {
   });
   expect(locked).toBe(true);
 
-  async function checkFrame(position, expectedCode, noteCount) {
+  async function checkAllNotes() {
+    await expect(notes.locator("p")).toHaveText([
+      "Note at 1500",
+      "Note at 4000",
+    ]);
+  }
+
+  async function checkFrame(position, expectedCode) {
     await slider.fill(String(position));
     await expect
       .poll(() =>
         owner.evaluate(() => window.monaco.editor.getModels()[0].getValue()),
       )
       .toBe(expectedCode);
-    await expect(notes).toHaveCount(noteCount);
+    await checkAllNotes();
   }
 
   await expect(owner.locator(".problem")).toHaveText("Test the replay");
+  await expect(slider).toHaveValue("0");
+  await checkAllNotes();
+  await notes.last().getByRole("button").click();
+  await expect(slider).toHaveValue("4000");
   const starts = owner.getByRole("button", {
     name: /Candidate started typing at/,
   });
@@ -146,29 +157,29 @@ export async function testReplayScreen(db, url, ownerId, owner) {
   await expect(dots).toHaveCount(2);
   await dots.last().click();
   await expect(slider).toHaveValue("4000");
-  await expect(notes).toHaveCount(2);
+  await checkAllNotes();
   await dots.first().click();
   await expect(slider).toHaveValue("1500");
-  await expect(notes).toHaveCount(1);
-  await checkFrame(1000, "Hello World", 0);
-  await checkFrame(1500, "Hello World", 1);
-  await expect(notes.first()).toContainText("Note at 1500");
-  await checkFrame(2000, "Hello JavaScript", 1);
-  await checkFrame(60000, "JavaScript", 2);
+  await checkAllNotes();
+  await checkFrame(1000, "Hello World");
+  await checkFrame(1500, "Hello World");
+  await checkFrame(2000, "Hello JavaScript");
+  await checkFrame(60000, "JavaScript");
   await expect(again).toBeVisible();
   await notes.first().getByRole("button").click();
   await expect(slider).toHaveValue("1500");
-  await expect(notes).toHaveCount(1);
+  await checkAllNotes();
   await owner
     .getByLabel("Jump to marker")
     .selectOption({ label: "Note 2 - 00:04" });
   await expect(slider).toHaveValue("4000");
-  await checkFrame(0, "", 0);
+  await checkFrame(0, "");
 
   await play.click();
   await expect
     .poll(async () => Number(await slider.inputValue()))
     .toBeGreaterThan(0);
+  await checkAllNotes();
   await pause.click();
   const pausedAt = await slider.inputValue();
   await owner.waitForTimeout(300);
@@ -181,6 +192,7 @@ export async function testReplayScreen(db, url, ownerId, owner) {
   await again.click();
   await pause.click();
   expect(Number(await slider.inputValue())).toBeLessThan(60000);
+  await checkAllNotes();
   expect(requests).toBe(1);
 
   await owner.getByRole("link", { name: "View summary" }).click();

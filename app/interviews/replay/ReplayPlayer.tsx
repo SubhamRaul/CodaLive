@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LockKeyhole, Pause, Play, RotateCcw } from "lucide-react";
 import { frameAt, typingStarts, type Replay } from "../../../shared/replay";
 import { languageLabels } from "../../../shared/sessions";
@@ -22,7 +22,6 @@ export default function ReplayPlayer({ replay }: { replay: Replay }) {
   const playing = start !== null;
   const finished = timeMs === durationMs;
   const frame = frameAt(replay, timeMs);
-  const noteList = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     if (!start) return;
@@ -39,11 +38,6 @@ export default function ReplayPlayer({ replay }: { replay: Replay }) {
     const timer = window.setInterval(tick, 100);
     return () => window.clearInterval(timer);
   }, [start, durationMs]);
-
-  useEffect(() => {
-    const list = noteList.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [frame.notes.length]);
 
   function playFrom(position: number) {
     setTimeMs(position);
@@ -163,12 +157,10 @@ export default function ReplayPlayer({ replay }: { replay: Replay }) {
           <h3>
             <LockKeyhole size={16} /> Private notes
           </h3>
-          {replay.notes.length === 0 ? (
+          {frame.notes.length === 0 ? (
             <p>No notes were recorded.</p>
-          ) : frame.notes.length === 0 ? (
-            <p>First note at {formatTime(replay.notes[0].elapsedMs)}</p>
           ) : (
-            <ol ref={noteList} aria-live="polite">
+            <ol>
               {frame.notes.map((note) => (
                 <li key={note.id}>
                   <button className="link" onClick={() => seek(note.elapsedMs)}>

@@ -63,12 +63,12 @@ const recording: Replay = {
   ],
 };
 
-test("equal timestamps include all edits in sequence and notes at the boundary", () => {
+test("equal timestamps include all edits in sequence", () => {
   assert.equal(frameAt(recording, 999).code, "");
   assert.equal(frameAt(recording, 1000).code, "Hello World");
   assert.deepEqual(frameAt(recording, 1999), {
     code: "Hello World",
-    notes: [recording.notes[0]],
+    notes: recording.notes,
   });
   assert.deepEqual(frameAt(recording, 2000), {
     code: "Hello JavaScript",
@@ -76,14 +76,18 @@ test("equal timestamps include all edits in sequence and notes at the boundary",
   });
 });
 
-test("seeking backward removes later changes and notes, then forward restores them", () => {
+test("seeking changes the code but keeps every note available", () => {
   const last = frameAt(recording, recording.durationMs);
+  assert.deepEqual(frameAt(recording, 0).notes, recording.notes);
   assert.equal(last.code, "JavaScript");
   assert.deepEqual(frameAt(recording, 1000), {
     code: "Hello World",
-    notes: [],
+    notes: recording.notes,
   });
-  assert.deepEqual(frameAt(recording, -1), { code: "", notes: [] });
+  assert.deepEqual(frameAt(recording, -1), {
+    code: "",
+    notes: recording.notes,
+  });
   assert.deepEqual(frameAt(recording, 9000), last);
 });
 

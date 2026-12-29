@@ -22,7 +22,6 @@ export function createLifecycle(
   let broadcast = (_id: string, _state: RoomState) => {};
 
   // Each room waits for its previous operation. Other rooms can run independently.
-  // need to understand
   async function inOrder<T>(id: string, work: () => Promise<T>) {
     const previous = pending.get(id) ?? Promise.resolve();
     const result = previous.then(work);

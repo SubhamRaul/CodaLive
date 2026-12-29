@@ -1,7 +1,7 @@
 import type { editor } from "monaco-editor";
 import type { Socket } from "socket.io-client";
 import * as Y from "yjs";
-import { bindCode } from "./bindCode";
+import type { MonacoBinding } from "y-monaco";
 import type { pendingEdits } from "./pendingEdits";
 
 // Each connection starts with a fresh document. Old local changes must not
@@ -15,7 +15,7 @@ export function syncEditor(
   setError: (message: string) => void,
 ) {
   const doc = new Y.Doc();
-  let unbind: (() => void) | undefined;
+  let binding: MonacoBinding | undefined;
   let stopped = false;
 
   function connected() {
@@ -64,6 +64,9 @@ export function syncEditor(
   async function restore() {
     lock();
     setStatus("Restoring code...");
+    // CodeEditor has loaded Monaco in the browser before we import its binding.
+    const { MonacoBinding } = await import("y-monaco");
+
     // Preserve the order of edits that depend on each other. Phase 8 deduplicates retries.
     for (const update of pending.list()) {
       if (!connected()) return;
@@ -77,7 +80,11 @@ export function syncEditor(
     if (!connected()) return;
     if (!snapshot) return fail();
     receive(snapshot);
-    unbind = bindCode(editor.getModel()!, doc);
+    const model = editor.getModel();
+    if (!model) return fail();
+    // The server accepts LF line endings so text offsets match on every OS.
+    model.setEOL(0);
+    binding = new MonacoBinding(doc.getText("code"), model, new Set([editor]));
     doc.on("update", send);
     editor.updateOptions({ readOnly: false });
     setStatus("Synced");
@@ -90,7 +97,7 @@ export function syncEditor(
     lock();
     socket.off("disconnect", lock);
     socket.off("editor:update", receive);
-    unbind?.();
+    binding?.destroy();
     doc.destroy();
   };
 }
