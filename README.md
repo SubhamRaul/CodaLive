@@ -8,18 +8,60 @@ Use a separate test account for review and share its credentials privately. Use 
 
 ## Run locally
 
-Install Git, Node.js 22.14 or newer, npm and Docker. The following setup uses a local MongoDB database and Mailpit, a local inbox that catches outgoing mail. No Google or email provider account is required.
+You can run CodaLive without Docker. You'll need Git, Node.js 22.14 or newer, and npm. MongoDB stores interview data, and Mailpit catches signup codes and invitations in a local inbox. You don't need a Google account or an email provider.
+
+### 1. Install the project
+
+If you already have the repository, open its root folder in a terminal and run only `npm ci`.
 
 ```sh
 git clone https://github.com/SubhamRaul/CodaLive.git
 cd CodaLive
 npm ci
+```
+
+### 2. Start MongoDB and Mailpit without Docker
+
+1. Install [MongoDB Community Server](https://www.mongodb.com/docs/manual/administration/install-community/) for your operating system. Start the MongoDB service on the default port `27017`. On Windows, select **Install MongoD as a Service** during setup and check that **MongoDB** is running in the Services app.
+2. Download and extract the [Mailpit binary](https://mailpit.axllent.org/docs/install/) for your operating system. Open a terminal in the extracted folder and run the command below. Keep this terminal open while using CodaLive.
+
+   **Windows PowerShell**
+
+   ```powershell
+   .\mailpit.exe --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025
+   ```
+
+   **macOS or Linux**
+
+   ```sh
+   ./mailpit --smtp 127.0.0.1:1025 --listen 127.0.0.1:8025
+   ```
+
+3. Open [the Mailpit inbox](http://127.0.0.1:8025) to check that it's running. Return to the project terminal for step 3.
+
+<details>
+<summary>Optional Docker alternative for step 2</summary>
+
+If you prefer Docker, run these commands instead of installing MongoDB and Mailpit directly.
+
+```sh
 docker run -d --name codalive-db -p 127.0.0.1:27017:27017 -v codalive-data:/data/db mongo:8
 docker run -d --name codalive-mail -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
+```
+
+Restart stopped containers with `docker start codalive-db codalive-mail`.
+
+</details>
+
+### 3. Configure the app
+
+Generate a secret once for your local installation.
+
+```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Create `.env` in the project root. Paste the generated string in place of `REPLACE_ME`. Keep this file out of Git. If you already have MongoDB, use your connection string and skip the database container.
+Create `.env` next to `package.json` with the settings below. Replace `REPLACE_ME` with the generated string. If you use an existing MongoDB instance, set `MONGODB_URI` to its connection string. Keep `.env` out of Git.
 
 ```dotenv
 MONGODB_URI=mongodb://127.0.0.1:27017/codalive
@@ -31,7 +73,15 @@ SMTP_PORT=1025
 SMTP_FROM=interviews@example.test
 ```
 
-Run `npm run dev` and open [the app](http://localhost:3000). Check [database readiness](http://localhost:3000/api/ready) if startup fails. On later runs, restart stopped containers with `docker start codalive-db codalive-mail`.
+### 4. Start CodaLive
+
+```sh
+npm run dev
+```
+
+Open [CodaLive](http://localhost:3000). If [the readiness check](http://localhost:3000/api/ready) fails, check that MongoDB is running and that `MONGODB_URI` matches your database.
+
+On later runs, make sure MongoDB is running, start Mailpit again if you closed it, and run `npm run dev` from the project root.
 
 ## Try a complete interview
 
