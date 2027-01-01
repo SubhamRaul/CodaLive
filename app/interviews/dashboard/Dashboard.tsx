@@ -9,7 +9,7 @@ import InterviewList from "./InterviewList";
 
 export default function Dashboard() {
   const query = useSearchParams();
-  const interview = query.get("interview");
+  const interview = query.get("interview"); // interviewId
   const status = sessionStatuses.find((value) => value === query.get("status"));
   const page = Number(query.get("page") || 1);
   const listQuery = new URLSearchParams();
