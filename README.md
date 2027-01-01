@@ -83,6 +83,12 @@ Open [CodaLive](http://localhost:3000). If [the readiness check](http://localhos
 
 On later runs, make sure MongoDB is running, start Mailpit again if you closed it, and run `npm run dev` from the project root.
 
+### Optional platform admin
+
+Sign up and verify the intended account first. In MongoDB, find its document in `users`, confirm `emailVerified` is true and copy its `_id` into `PLATFORM_ADMIN_USER_ID` in the server's `.env`. Restart the server. While signed in, open `/api/auth/me` and check that `isPlatformAdmin` is true.
+
+Only the configured verified account has this role. Clear the setting and restart to remove access, including for existing sessions.
+
 ## Try a complete interview
 
 1. **Interviewer** - Create an account with `alex@example.test` and a password of 12 to 128 characters. Copy the six-digit code from [Mailpit](http://localhost:8025). Codes expire after ten minutes and allow five attempts.

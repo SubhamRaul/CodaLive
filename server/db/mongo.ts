@@ -15,6 +15,28 @@ export type UserRecord = {
   verifiedAt?: Date;
 };
 
+export type CompanyRecord = {
+  _id: string;
+  name: string;
+  website: string;
+  requesterId: string; // userId requesting the company be added to the system
+  status: "pending" | "active" | "rejected";
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type MembershipRecord = {
+  _id: string;
+  companyId: string;
+  userId: string;
+  role: "company_admin" | "interviewer";
+  status: "pending" | "approved" | "rejected" | "revoked";
+  designation?: string;
+  department?: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export type OtpChallengeRecord = {
   _id: string;
   userId: string;
@@ -76,6 +98,13 @@ export function database(uri: string) {
       await client.connect();
       const db = client.db();
       const users = db.collection<UserRecord>("users");
+      const companies = db.collection<CompanyRecord>("companies");
+      const memberships = db.collection<MembershipRecord>("memberships");
+      // Approval and revocation update the same membership for each role.
+      await memberships.createIndex(
+        { companyId: 1, userId: 1, role: 1 },
+        { unique: true },
+      );
       const challenges = db.collection<OtpChallengeRecord>("otpChallenges");
       await users.createIndex({ email: 1 }, { unique: true });
       await users.createIndex({ googleId: 1 }, { unique: true, sparse: true });
@@ -101,7 +130,7 @@ export function database(uri: string) {
       const notes = db.collection<NoteRecord>("notes");
       await notes.createIndex({ sessionId: 1, elapsedMs: 1, _id: 1 });
       await notes.createIndex({ sessionId: 1, requestId: 1 }, { unique: true });
-      return { users, challenges, sessions, edits, notes };
+      return { users, companies, memberships, challenges, sessions, edits, notes };
     },
     close: async () => client.close(),
   };

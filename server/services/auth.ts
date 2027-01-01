@@ -18,6 +18,7 @@ export function createAuthService(
   challenges: Collection<OtpChallengeRecord>,
   sendCode: CodeSender,
   now: () => Date = () => new Date(),
+  platformAdminId = process.env.PLATFORM_ADMIN_USER_ID?.trim(),
 ) {
   const otp = createOtpService(challenges, sendCode, now);
   return {
@@ -95,7 +96,15 @@ export function createAuthService(
     },
 
     async getUser(userId: string) {
-      return users.findOne({ _id: userId, emailVerified: true });
+      const user = await users.findOne({ _id: userId, emailVerified: true });
+      if (!user) return null;
+
+      // Resolve the role from server configuration on each session check.
+      return {
+        _id: user._id,
+        email: user.email,
+        isPlatformAdmin: !!platformAdminId && user._id === platformAdminId,
+      };
     },
   };
 }

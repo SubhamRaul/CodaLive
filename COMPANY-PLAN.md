@@ -46,7 +46,7 @@ Keep `ownerId` for the interviewer. Add `companyId` for the organization. Work t
 | Branch | Small change | Check |
 |---|---|---|
 | 13-legacy | Keep old sessions without company ID owner-only. List them for later explicit assignment. | An old replay opens for its owner and stays out of company lists. |
-| 14-create-list | Require approved interviewer membership for new interviews. Scope creation, list queries and indexes by owner and company. | Candidates cannot create interviews. One user's two companies have separate lists. |
+| 14-create-list | Use `canCreateInterview` for an approved company admin or interviewer in the active company. Scope creation, list queries and indexes by owner and company. | A sole admin can create and host their own interviews without interviewer approval. Candidates cannot create interviews. One user's two companies have separate lists. |
 | 15-http-access | Require active membership plus ownership on company details, notes, replay, resend and room controls. | Direct requests from another interviewer fail. |
 | 16-archive | Replace permanent interviewer deletion of company sessions with archiving. | Archived history remains available for admin review. |
 | 17-room-access | Check staff membership on socket join and reconnect. Disconnect revoked staff and block queued writes. | Revoke a test membership during a room. The next edit and reconnect fail. |

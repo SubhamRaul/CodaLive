@@ -35,7 +35,11 @@ export function createAuthenticate(
     if (!user) return requireSignIn(res);
 
     // Only this request's handlers can access res.locals.
-    res.locals.user = { id: user._id, email: user.email };
+    res.locals.user = {
+      id: user._id,
+      email: user.email,
+      isPlatformAdmin: user.isPlatformAdmin,
+    };
     next();
   };
 }

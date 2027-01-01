@@ -152,6 +152,34 @@ test("OTP verifies once, expires after ten minutes, and stops after five attempt
   });
 });
 
+test("only the configured verified account is a platform admin", async () => {
+  const users = memoryCollection<UserRecord>();
+  const challenges = memoryCollection<OtpChallengeRecord>();
+  const sendCode = async () => {};
+  const admin = {
+    _id: "admin-id",
+    email: "admin@example.com",
+    emailVerified: false,
+    createdAt: new Date(),
+  };
+  await users.insertOne(admin);
+  const auth = createAuthService(users, challenges, sendCode, undefined, admin._id);
+  assert.equal(await auth.getUser(admin._id), null);
+
+  await users.updateOne({ _id: admin._id }, { $set: { emailVerified: true } });
+  assert.equal((await auth.getUser(admin._id))?.isPlatformAdmin, true);
+
+  await users.insertOne({
+    ...admin,
+    _id: "other-id",
+    email: "other@example.com",
+    emailVerified: true,
+  });
+  assert.equal((await auth.getUser("other-id"))?.isPlatformAdmin, false);
+  const disabled = createAuthService(users, challenges, sendCode, undefined, "");
+  assert.equal((await disabled.getUser(admin._id))?.isPlatformAdmin, false);
+});
+
 test("auth routes set a session after verification and protect the profile", async (t) => {
   const users = memoryCollection<UserRecord>();
   const challenges = memoryCollection<OtpChallengeRecord>();
@@ -178,6 +206,8 @@ test("auth routes set a session after verification and protect the profile", asy
     body: JSON.stringify({
       email: "interviewer@example.com",
       password: "a long safe password",
+      role: "platform_admin",
+      isPlatformAdmin: true,
     }),
   });
   assert.equal(signup.status, 201);
@@ -193,6 +223,6 @@ test("auth routes set a session after verification and protect the profile", asy
   const me = await fetch(url + "/me", { headers: { Cookie: cookie ?? "" } });
   assert.equal(me.status, 200);
   assert.deepEqual(await me.json(), {
-    data: { email: "interviewer@example.com" },
+    data: { email: "interviewer@example.com", isPlatformAdmin: false },
   });
 });

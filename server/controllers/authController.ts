@@ -83,7 +83,8 @@ export function createAuthController(auth: AuthService, secret: string) {
   }
 
   function profile(_req: Request, res: Response) {
-    res.json({ data: { email: res.locals.user.email } });
+    const { email, isPlatformAdmin } = res.locals.user;
+    res.json({ data: { email, isPlatformAdmin } });
   }
 
   return { google, signup, verify, resend, login, logout, profile };
